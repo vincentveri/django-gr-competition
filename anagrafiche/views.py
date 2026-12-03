@@ -1,4 +1,7 @@
+import logging
+
 from django.contrib import messages
+from django.core.mail import send_mail
 from django.core.exceptions import PermissionDenied
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
@@ -9,6 +12,35 @@ from .forms import AccountForm, RegistrazioneSocietaForm, AtletaForm, AtletaForm
 from django.forms import modelformset_factory
 
 from .models import Atleta, Attrezzo, EsercizioSquadra, Profilo, Societa, Squadra
+
+
+logger = logging.getLogger(__name__)
+
+
+def invia_email_registrazione(utente, societa):
+    """Email the registration details (never the password) to the new account.
+
+    A mail failure must not undo or block a completed registration, so it is only logged.
+    """
+    righe = [
+        "Registrazione completata con successo.",
+        "",
+        "Account",
+        f"  Email (username): {utente.email}",
+        "",
+        "Societ\u00e0",
+        f"  Nome: {societa.nome}",
+        f"  Codice fiscale: {societa.codice_fiscale}",
+        f"  Partita IVA: {societa.partita_iva or '-'}",
+        f"  Indirizzo: {' '.join(filter(None, [societa.indirizzo, societa.numero_civico])) or '-'}",
+        f"  Citt\u00e0: {' '.join(filter(None, [societa.cap, societa.citta])) or '-'}",
+        f"  Telefono: {societa.telefono or '-'}",
+        f"  Email: {societa.email}",
+    ]
+    try:
+        send_mail("Registrazione completata", "\n".join(righe), None, [utente.email])
+    except Exception:
+        logger.exception("Invio email di registrazione fallito per %s", utente.email)
 
 
 def societa_utente(user):
@@ -212,6 +244,7 @@ def registrazione(request):
             societa.email = utente.email  # same email as the account
             societa.save()
             Profilo.objects.create(utente=utente, societa=societa)
+        invia_email_registrazione(utente, societa)
         login(request, utente)
         messages.success(request, "Registrazione completata.")
         return redirect('lista_societa')

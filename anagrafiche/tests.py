@@ -191,6 +191,23 @@ class AutenticazioneTests(TestCase):
         self.assertEqual(self.client.get("/accedi/").status_code, 200)
         self.assertEqual(self.client.get("/registrazione/").status_code, 200)
 
+    def test_registration_sends_email_with_details(self):
+        from django.core import mail
+        self.client.post("/registrazione/", self._registrazione())
+        self.assertEqual(len(mail.outbox), 1)
+        msg = mail.outbox[0]
+        self.assertEqual(msg.to, ["mario@example.com"])
+        self.assertIn("ASD Test", msg.body)
+        self.assertIn("ABC123", msg.body)
+        self.assertNotIn("Sup3rSegreta", msg.body)
+
+    def test_registration_survives_email_failure(self):
+        from unittest import mock
+        with mock.patch("anagrafiche.views.send_mail", side_effect=OSError("smtp down")):
+            r = self.client.post("/registrazione/", self._registrazione())
+        self.assertEqual(r.status_code, 302)
+        self.assertTrue(Profilo.objects.exists())
+
     def test_registration_creates_user_societa_and_profile(self):
         r = self.client.post("/registrazione/", self._registrazione())
         self.assertRedirects(r, "/societa/")
