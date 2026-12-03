@@ -135,4 +135,3 @@ GitHub.sublime-settings
 .history
 # Frontend build
 node_modules/
-static/dist/
