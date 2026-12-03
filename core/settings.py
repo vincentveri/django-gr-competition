@@ -43,7 +43,7 @@ CSRF_TRUSTED_ORIGINS = [
 
 # Don't store the original (un-hashed filename) version of static files, to reduce slug size:
 # https://whitenoise.readthedocs.io/en/latest/django.html#WHITENOISE_KEEP_ONLY_HASHED_FILES
-WHITENOISE_KEEP_ONLY_HASHED_FILES = True
+WHITENOISE_KEEP_ONLY_HASHED_FILES = False
 
 
 # Heroku terminates TLS at the router and forwards via X-Forwarded-Proto
