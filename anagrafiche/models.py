@@ -1,4 +1,5 @@
 import os
+import uuid
 
 from django.conf import settings
 from django.core.validators import FileExtensionValidator
@@ -165,17 +166,45 @@ class Competizione(models.Model):
         return self.nome
 
 
+def _nome_audio_univoco(filename):
+    """Random name keeping the (lower-cased) extension, so uploads never collide on disk."""
+    estensione = os.path.splitext(filename)[1].lower()
+    return f"{uuid.uuid4().hex}{estensione}"
+
+
 def percorso_audio_squadra(instance, filename):
-    """Store uploads as esercizi/squadre/<squadra_id>/<filename>."""
-    return os.path.join("esercizi", "squadre", str(instance.squadra_id), filename)
+    """Store uploads as esercizi/squadre/<squadra_id>/<unique name>."""
+    return os.path.join("esercizi", "squadre", str(instance.squadra_id), _nome_audio_univoco(filename))
 
 
 def percorso_audio(instance, filename):
-    """Store uploads as esercizi/audio/<atleta_id>/<filename>."""
-    return os.path.join("esercizi", "audio", str(instance.atleta_id), filename)
+    """Store uploads as esercizi/audio/<atleta_id>/<unique name>."""
+    return os.path.join("esercizi", "audio", str(instance.atleta_id), _nome_audio_univoco(filename))
 
 
-class Esercizio(models.Model):
+class AudioConNomeOriginale(models.Model):
+    """Keeps the name of the uploaded file, since the stored file gets a generated unique name."""
+
+    nome_originale_audio = models.CharField(max_length=255, blank=True, editable=False)
+
+    class Meta:
+        abstract = True
+
+    def save(self, *args, **kwargs):
+        if not self.audio:
+            self.nome_originale_audio = ""
+        elif not self.audio._committed:  # a new file is being uploaded
+            self.nome_originale_audio = os.path.basename(self.audio.name)[-255:]
+        super().save(*args, **kwargs)
+
+    @property
+    def nome_file_audio(self):
+        if not self.audio:
+            return ""
+        return self.nome_originale_audio or os.path.basename(self.audio.name)
+
+
+class Esercizio(AudioConNomeOriginale):
     """Exercise: the combination of an athlete and an apparatus, with its music."""
 
     class Meta:
@@ -196,15 +225,11 @@ class Esercizio(models.Model):
         validators=[FileExtensionValidator(["mp3", "wav", "m4a", "ogg"])],
     )
 
-    @property
-    def nome_file_audio(self):
-        return os.path.basename(self.audio.name) if self.audio else ""
-
     def __str__(self):
         return f"{self.atleta} - {self.attrezzo}"
 
 
-class EsercizioSquadra(models.Model):
+class EsercizioSquadra(AudioConNomeOriginale):
     """Squad exercise: the combination of a squadra and an apparatus, with its music."""
 
     class Meta:
@@ -223,10 +248,6 @@ class EsercizioSquadra(models.Model):
         null=True,
         validators=[FileExtensionValidator(["mp3", "wav", "m4a", "ogg"])],
     )
-
-    @property
-    def nome_file_audio(self):
-        return os.path.basename(self.audio.name) if self.audio else ""
 
     def __str__(self):
         return f"{self.squadra} - {self.attrezzo}"

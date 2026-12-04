@@ -15,6 +15,11 @@ from django.contrib.auth import get_user_model
 from .models import Atleta, Attrezzo, Esercizio, EsercizioSquadra, Profilo, Societa, Squadra
 
 _MEDIA = tempfile.mkdtemp()
+# Tests never touch the production (Dropbox) storage: uploads go to a temp folder.
+_STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
 
 
 def login_con_societa(client, username="tester", nome="Societa Uno"):
@@ -26,7 +31,7 @@ def login_con_societa(client, username="tester", nome="Societa Uno"):
     return societa
 
 
-@override_settings(MEDIA_ROOT=_MEDIA)
+@override_settings(MEDIA_ROOT=_MEDIA, STORAGES=_STORAGES)
 class DettaglioAtletaTests(TestCase):
     @classmethod
     def tearDownClass(cls):
@@ -70,6 +75,25 @@ class DettaglioAtletaTests(TestCase):
         e = Esercizio.objects.get(attrezzo=self.fune)
         self.assertEqual(e.nome_file_audio, "fune.mp3")
         self.assertIn(f"esercizi/audio/{self.atleta.pk}/", e.audio.name)
+
+    def test_same_filename_gets_unique_stored_name_and_keeps_original(self):
+        altro = Atleta.objects.create(nome="Bea", cognome="Verdi", societa=self.societa)
+        e1 = Esercizio.objects.create(atleta=self.atleta, attrezzo=self.fune,
+                                      audio=SimpleUploadedFile("musica.MP3", b"a", "audio/mpeg"))
+        e2 = Esercizio.objects.create(atleta=altro, attrezzo=self.fune,
+                                      audio=SimpleUploadedFile("musica.MP3", b"b", "audio/mpeg"))
+        e3 = Esercizio.objects.create(atleta=self.atleta, attrezzo=self.palla,
+                                      audio=SimpleUploadedFile("musica.MP3", b"c", "audio/mpeg"))
+        nomi = {e1.audio.name, e2.audio.name, e3.audio.name}
+        self.assertEqual(len(nomi), 3)
+        for e in (e1, e2, e3):
+            self.assertNotIn("musica", e.audio.name)
+            self.assertTrue(e.audio.name.endswith(".mp3"))
+            self.assertEqual(e.nome_file_audio, "musica.MP3")
+        # Saving again without a new upload keeps the original name.
+        e1.refresh_from_db()
+        e1.save()
+        self.assertEqual(e1.nome_file_audio, "musica.MP3")
 
     def test_duplicate_attrezzo_rejected(self):
         data = self._data([(self.fune, None), (self.fune, None)])
@@ -370,6 +394,7 @@ class SquadreTests(TestCase):
         self.assertEqual(Squadra.objects.count(), 0)
 
 
+@override_settings(MEDIA_ROOT=_MEDIA, STORAGES=_STORAGES)
 class EsercizioSquadraTests(TestCase):
     def setUp(self):
         self.mia = login_con_societa(self.client, "mio", "Mia")
@@ -390,11 +415,10 @@ class EsercizioSquadraTests(TestCase):
         return data
 
     def test_saves_squad_exercises_with_audio(self):
-        with override_settings(MEDIA_ROOT=_MEDIA):
-            r = self.client.post(self.url, self._data([
-                (self.fune, SimpleUploadedFile("fune.mp3", b"abc", "audio/mpeg")),
-                (self.palla, SimpleUploadedFile("palla.wav", b"def", "audio/wav")),
-            ]))
+        r = self.client.post(self.url, self._data([
+            (self.fune, SimpleUploadedFile("fune.mp3", b"abc", "audio/mpeg")),
+            (self.palla, SimpleUploadedFile("palla.wav", b"def", "audio/wav")),
+        ]))
         self.assertRedirects(r, self.url)
         self.assertEqual(EsercizioSquadra.objects.filter(squadra=self.squadra).count(), 2)
         e = EsercizioSquadra.objects.get(attrezzo=self.fune)
@@ -407,11 +431,10 @@ class EsercizioSquadraTests(TestCase):
         self.assertEqual(EsercizioSquadra.objects.count(), 0)
 
     def test_duplicate_attrezzo_rejected(self):
-        with override_settings(MEDIA_ROOT=_MEDIA):
-            r = self.client.post(self.url, self._data([
-                (self.fune, SimpleUploadedFile("a.mp3", b"abc")),
-                (self.fune, SimpleUploadedFile("b.mp3", b"abc")),
-            ]))
+        r = self.client.post(self.url, self._data([
+            (self.fune, SimpleUploadedFile("a.mp3", b"abc")),
+            (self.fune, SimpleUploadedFile("b.mp3", b"abc")),
+        ]))
         self.assertEqual(r.status_code, 200)
         self.assertEqual(EsercizioSquadra.objects.count(), 0)
 
@@ -426,6 +449,7 @@ class EsercizioSquadraTests(TestCase):
         self.assertEqual(self.client.post(url, self._data([(self.fune, None)])).status_code, 404)
 
 
+@override_settings(MEDIA_ROOT=_MEDIA, STORAGES=_STORAGES)
 class TipoAttrezzoTests(TestCase):
     def setUp(self):
         self.mia = login_con_societa(self.client, "mio", "Mia")
