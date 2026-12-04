@@ -42,7 +42,6 @@ class AtletaForm(forms.ModelForm):
             "anno_nascita",
             "societa",
             "categoria",
-            "fascia",
             "livello",
         ]
         labels = {
@@ -59,7 +58,7 @@ class AtletaForm(forms.ModelForm):
         for field in self.fields.values():
             field.widget.attrs["class"] = "input"
 
-        for nome in ("societa", "categoria", "fascia", "livello"):
+        for nome in ("societa", "categoria", "livello"):
             if nome in self.fields:
                 self.fields[nome].empty_label = EMPTY_LABEL
 
@@ -215,14 +214,14 @@ class SquadraForm(forms.ModelForm):
 
     class Meta:
         model = Squadra
-        fields = ["nome", "anno", "categoria", "fascia", "livello"]
+        fields = ["nome", "anno", "categoria", "livello"]
         labels = {"anno": "Anno"}
 
     def __init__(self, *args, societa=None, **kwargs):
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
             field.widget.attrs["class"] = "input"
-        for nome in ("categoria", "fascia", "livello"):
+        for nome in ("categoria", "livello"):
             self.fields[nome].empty_label = EMPTY_LABEL
         if societa is None:
             self.fields["societa"] = forms.ModelChoiceField(
