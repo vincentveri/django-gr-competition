@@ -5,14 +5,19 @@ from django.test import TestCase
 
 import shutil
 import tempfile
+from datetime import datetime, timedelta
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from django.contrib.auth import get_user_model
 
-from .models import Atleta, Attrezzo, Esercizio, EsercizioSquadra, Profilo, Societa, Squadra
+from .dropbox_storage import DatabaseTokenDropboxStorage, DropboxNonAutorizzato, crea_client
+from .models import Atleta, Attrezzo, DropboxToken, Esercizio, EsercizioSquadra, Profilo, Societa, Squadra
 
 _MEDIA = tempfile.mkdtemp()
 # Tests never touch the production (Dropbox) storage: uploads go to a temp folder.
@@ -488,3 +493,65 @@ class AttrezzoAttivoTests(TestCase):
         Attrezzo.objects.create(nome="Palla", is_active=False)
         self.assertTrue(Attrezzo.objects.get(pk=attivo.pk).is_active)
         self.assertEqual(list(EsercizioForm().fields["attrezzo"].queryset), [attivo])
+
+
+@patch.dict("os.environ", {"DJANGO_APP_KEY": "key", "DJANGO_APP_SECRET": "secret"})
+class DropboxTokenTests(TestCase):
+    URL = "/impostazioni/dropbox/"
+
+    def setUp(self):
+        self.admin = get_user_model().objects.create_superuser("admin", password="x")
+
+    def salva_token(self, scadenza, refresh="refresh"):
+        return DropboxToken.objects.create(
+            pk=DropboxToken.PK, access_token="vecchio", refresh_token=refresh,
+            expires_at=timezone.now() + scadenza,
+        )
+
+    def test_solo_superuser(self):
+        login_con_societa(self.client)
+        self.assertEqual(self.client.get(self.URL).status_code, 403)
+
+    def test_codice_scambiato_e_salvato(self):
+        self.client.force_login(self.admin)
+        risultato = SimpleNamespace(
+            access_token="nuovo", refresh_token="refresh",
+            expires_at=datetime.utcnow() + timedelta(hours=4),
+        )
+        with patch("anagrafiche.dropbox_storage.DropboxOAuth2FlowNoRedirect.finish", return_value=risultato):
+            risposta = self.client.post(self.URL, {"codice": "abc"})
+        self.assertContains(risposta, "nuovo")
+        token = DropboxToken.objects.get()
+        self.assertEqual((token.access_token, token.refresh_token), ("nuovo", "refresh"))
+
+    def test_codice_rifiutato(self):
+        self.client.force_login(self.admin)
+        with patch("anagrafiche.dropbox_storage.DropboxOAuth2FlowNoRedirect.finish", side_effect=ValueError), \
+                self.assertLogs("anagrafiche.views", "ERROR"):
+            risposta = self.client.post(self.URL, {"codice": "abc"})
+        self.assertContains(risposta, "Codice non accettato")
+        self.assertFalse(DropboxToken.objects.exists())
+
+    def test_token_scaduto_rinnovato_e_salvato(self):
+        self.salva_token(timedelta(hours=-1))
+
+        def rinnova(client, *args, **kwargs):
+            client._oauth2_access_token = "rinnovato"
+            client._oauth2_access_token_expiration = datetime.utcnow() + timedelta(hours=4)
+
+        with patch("dropbox.Dropbox.refresh_access_token", autospec=True, side_effect=rinnova):
+            crea_client(10)
+        token = DropboxToken.objects.get()
+        self.assertEqual(token.access_token, "rinnovato")
+        self.assertGreater(token.expires_at, timezone.now() + timedelta(hours=3))
+
+    def test_token_valido_non_rinnovato(self):
+        self.salva_token(timedelta(hours=1))
+        with patch("dropbox.Dropbox.refresh_access_token") as rinnova:
+            crea_client(10)
+        rinnova.assert_not_called()
+
+    def test_senza_token(self):
+        with self.assertRaises(DropboxNonAutorizzato):
+            crea_client(10)
+        self.assertEqual(DatabaseTokenDropboxStorage().url("a.mp3"), "")

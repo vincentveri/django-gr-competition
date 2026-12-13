@@ -7,11 +7,14 @@ from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.cache import never_cache
+from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 
-from .forms import AccountForm, RegistrazioneSocietaForm, AtletaForm, AtletaFormSet, AttrezzoForm, esercizio_formset_class, esercizio_squadra_formset_class, SocietaForm, SquadraForm
+from .dropbox_storage import DropboxNonAutorizzato, flusso_oauth, scambia_codice
+from .forms import CodiceDropboxForm, AccountForm, RegistrazioneSocietaForm, AtletaForm, AtletaFormSet, AttrezzoForm, esercizio_formset_class, esercizio_squadra_formset_class, SocietaForm, SquadraForm
 from django.forms import modelformset_factory
 
-from .models import Atleta, Attrezzo, EsercizioSquadra, Profilo, Societa, Squadra
+from .models import Atleta, Attrezzo, DropboxToken, EsercizioSquadra, Profilo, Societa, Squadra
 
 
 logger = logging.getLogger(__name__)
@@ -310,4 +313,37 @@ def crea_squadra(request):
         'selezionati': {int(i) for i in ids if i.isdigit()},
         'errore_atleti': erroreAtleti,
         'mostra_societa': societa_fissa is None,
+    })
+
+
+@sensitive_post_parameters('codice')
+@sensitive_variables()
+@never_cache
+@login_required
+def autorizza_dropbox(request):
+    """Superusers paste the Dropbox authorization code here; the tokens are saved in the database."""
+    if not request.user.is_superuser:
+        raise PermissionDenied
+    form = CodiceDropboxForm(request.POST or None)
+    nuovo_token = None
+    try:
+        url_autorizzazione = flusso_oauth().start()
+    except DropboxNonAutorizzato as errore:
+        url_autorizzazione = None
+        messages.error(request, str(errore))
+
+    if url_autorizzazione and request.method == 'POST' and form.is_valid():
+        try:
+            nuovo_token = scambia_codice(form.cleaned_data['codice'])
+        except Exception:
+            logger.exception("Scambio del codice di autorizzazione Dropbox fallito")
+            form.add_error('codice', "Codice non accettato: è monouso e scade in pochi minuti. Generane uno nuovo.")
+        else:
+            form = CodiceDropboxForm()
+
+    return render(request, 'anagrafiche/autorizza_dropbox.html', {
+        'form': form,
+        'url_autorizzazione': url_autorizzazione,
+        'token': nuovo_token or DropboxToken.objects.filter(pk=DropboxToken.PK).first(),
+        'nuovo_token': nuovo_token,
     })

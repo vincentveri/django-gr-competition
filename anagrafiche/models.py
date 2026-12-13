@@ -251,3 +251,21 @@ class EsercizioSquadra(AudioConNomeOriginale):
 
     def __str__(self):
         return f"{self.squadra} - {self.attrezzo}"
+
+
+class DropboxToken(models.Model):
+    """The Dropbox credentials of the application (a single row)."""
+
+    PK = 1
+
+    class Meta:
+        verbose_name = "Token Dropbox"
+        verbose_name_plural = "Token Dropbox"
+
+    access_token = models.TextField()
+    refresh_token = models.TextField(blank=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return "Token Dropbox"

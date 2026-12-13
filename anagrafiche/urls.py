@@ -22,6 +22,7 @@ urlpatterns = [
     path('squadre/', views.lista_squadre, name='lista_squadre'),
     path('squadre/nuova/', views.crea_squadra, name='crea_squadra'),
     path('squadre/<int:pk>/', views.dettaglio_squadra, name='dettaglio_squadra'),
+    path('impostazioni/dropbox/', views.autorizza_dropbox, name='autorizza_dropbox'),
     path('attrezzi/', views.lista_attrezzi, name='lista_attrezzi'),
     path('attrezzi/nuovo/', views.crea_attrezzo, name='crea_attrezzo'),
 ]

@@ -176,9 +176,9 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 
 STORAGES = {
     "default": {
-        "BACKEND": "storages.backends.dropbox.DropboxStorage",
+        # Tokens are stored in the database: authorize at /impostazioni/dropbox/ (superusers).
+        "BACKEND": "anagrafiche.dropbox_storage.DatabaseTokenDropboxStorage",
         "OPTIONS": {
-            "oauth2_access_token": os.getenv('DROPBOX_OAUTH2_ACCESS_TOKEN'),
             "root_path": os.getenv('DROPBOX_ROOT_PATH', '/'),
         },
     },

@@ -254,3 +254,11 @@ def esercizio_squadra_formset_class(extra):
         extra=extra,
         can_delete=True,
     )
+
+
+class CodiceDropboxForm(forms.Form):
+    codice = forms.CharField(
+        label="Codice di autorizzazione",
+        max_length=512,
+        widget=forms.TextInput(attrs={"class": "input", "autocomplete": "off"}),
+    )

@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+
+{% block title %}Dropbox · GR Competition{% endblock %}
+
+{% block content %}
+  <h1 class="mb-4">Autorizzazione Dropbox</h1>
+
+  {% for message in messages %}<p class="mb-4 text-danger">{{ message }}</p>{% endfor %}
+
+  <div class="box mb-6 max-w-xl space-y-2">
+    {% if not token %}
+      <p class="text-warning">Nessun token salvato: i file audio non sono disponibili.</p>
+    {% else %}
+      <p>Token salvato il {{ token.updated_at|date:"d/m/Y H:i" }} UTC.</p>
+      {% if token.expires_at %}<p>Scadenza del token di accesso: {{ token.expires_at|date:"d/m/Y H:i" }} UTC.</p>{% endif %}
+      {% if token.refresh_token %}
+        <p class="text-success">Il token viene rinnovato automaticamente.</p>
+      {% else %}
+        <p class="text-warning">Manca il refresh token: alla scadenza serve un nuovo codice.</p>
+      {% endif %}
+    {% endif %}
+    {% if nuovo_token %}
+      <p class="label">Token di accesso ricevuto</p>
+      <textarea class="input" rows="4" readonly>{{ nuovo_token.access_token }}</textarea>
+    {% endif %}
+  </div>
+
+  {% if url_autorizzazione %}
+  <form method="post" action="" class="box max-w-xl space-y-6" novalidate>
+    {% csrf_token %}
+    <p><a class="text-primary hover:underline" href="{{ url_autorizzazione }}" target="_blank" rel="noopener noreferrer">Apri Dropbox e genera il codice</a>, poi incollalo qui.</p>
+    {% include "anagrafiche/_field.html" with field=form.codice %}
+    <button type="submit" class="btn">Salva</button>
+  </form>
+  {% endif %}
+{% endblock %}
