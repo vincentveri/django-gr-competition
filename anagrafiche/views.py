@@ -376,3 +376,33 @@ def autorizza_dropbox(request):
         'token': nuovo_token or DropboxToken.objects.filter(pk=DropboxToken.PK).first(),
         'nuovo_token': nuovo_token,
     })
+
+
+@login_required
+def report_atleti(request):
+    """Athletes grouped by livello first, then by categoria."""
+    atleti = (
+        atleti_visibili(request.user)
+        .select_related('societa', 'categoria', 'livello')
+        .prefetch_related('squadre')
+        .order_by('livello__nome', 'categoria__nome', 'cognome', 'nome')
+    )
+    # The queryset is already ordered, so groups are built in order of appearance.
+    # Athletes without livello/categoria end up in their own (unnamed) group, listed last.
+    gruppi = {}
+    for atleta in atleti:
+        per_categoria = gruppi.setdefault(atleta.livello, {})
+        per_categoria.setdefault(atleta.categoria, []).append(atleta)
+
+    def chiave(item):
+        return (item[0] is None, item[0].nome.lower() if item[0] else '')
+
+    livelli = [
+        {
+            'livello': livello,
+            'totale': sum(len(a) for a in categorie.values()),
+            'categorie': [{'categoria': c, 'atleti': a} for c, a in sorted(categorie.items(), key=chiave)],
+        }
+        for livello, categorie in sorted(gruppi.items(), key=chiave)
+    ]
+    return render(request, 'anagrafiche/report_atleti.html', {'livelli': livelli})
