@@ -46,6 +46,29 @@
         </tbody>
       </table>
     </div>
+
+    <h3 class="mb-2 font-semibold">Squadre</h3>
+    {% for squadra in r.squadre %}
+      <div class="box mb-4">
+        <div class="mb-2">
+          <a class="font-medium text-primary hover:underline" href="{% url 'dettaglio_squadra' squadra.pk %}">{{ squadra.nome }}</a>
+          <span class="text-muted">
+            {% if squadra.categoria %}· {{ squadra.categoria }}{% endif %}
+            {% if squadra.fascia %}· {{ squadra.fascia }}{% endif %}
+            {% if squadra.livello %}· {{ squadra.livello }}{% endif %}
+          </span>
+        </div>
+        <ul class="list-disc pl-5">
+          {% for atleta in squadra.atleti.all %}
+            <li><a class="text-primary hover:underline" href="{% url 'dettaglio_atleta' atleta.pk %}">{{ atleta.cognome }} {{ atleta.nome }}</a></li>
+          {% empty %}
+            <li class="list-none text-muted">Nessun atleta nella squadra.</li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% empty %}
+      <p class="mb-4 text-muted">Nessuna squadra presente.</p>
+    {% endfor %}
   {% empty %}
     <p class="mb-4 text-muted">Nessuna società presente.</p>
   {% endfor %}

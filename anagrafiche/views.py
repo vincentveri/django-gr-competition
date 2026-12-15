@@ -6,6 +6,7 @@ from django.core.exceptions import PermissionDenied
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
+from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
@@ -97,10 +98,17 @@ def lista_societa(request):
             .select_related('categoria', 'fascia', 'livello')
             .order_by('cognome', 'nome')
         )
+        squadre = list(
+            Squadra.objects.filter(societa=societa)
+            .select_related('categoria', 'fascia', 'livello')
+            .prefetch_related(Prefetch('atleti', queryset=Atleta.objects.order_by('cognome', 'nome')))
+            .order_by('nome')
+        )
         riepiloghi.append({
             'societa': societa,
             'atleti': atleti,
-            'num_squadre': Squadra.objects.filter(societa=societa).count(),
+            'squadre': squadre,
+            'num_squadre': len(squadre),
         })
     return render(request, 'anagrafiche/lista_societa.html', {'riepiloghi': riepiloghi})
 
