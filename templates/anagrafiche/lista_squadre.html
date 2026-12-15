@@ -16,6 +16,9 @@
           <div class="text-muted">
             {{ squadra.atleti.all|length }} atleti{% if squadra.categoria %} · {{ squadra.categoria }}{% endif %}{% if squadra.fascia %} · {{ squadra.fascia }}{% endif %}{% if squadra.livello %} · {{ squadra.livello }}{% endif %}
           </div>
+          <div class="text-muted">
+            Attrezzi: {% for esercizio in squadra.esercizi.all %}{{ esercizio.attrezzo.nome }}{% if not forloop.last %}, {% endif %}{% empty %}–{% endfor %}
+          </div>
         </li>
       {% empty %}
         <li class="text-muted">Nessuna squadra presente.</li>

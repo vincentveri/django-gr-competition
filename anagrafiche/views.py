@@ -269,7 +269,19 @@ def registrazione(request):
 
 @login_required
 def lista_squadre(request):
-    squadre = squadre_visibili(request.user).select_related('societa', 'categoria').prefetch_related('atleti')
+    squadre = (
+        squadre_visibili(request.user)
+        .select_related('societa', 'categoria')
+        .prefetch_related(
+            'atleti',
+            Prefetch(
+                'esercizi',
+                queryset=EsercizioSquadra.objects.filter(attrezzo__tipo=Attrezzo.TIPO_SQUADRA, attrezzo__is_active=True)
+                .select_related('attrezzo')
+                .order_by('attrezzo__nome'),
+            ),
+        )
+    )
     return render(request, 'anagrafiche/lista_squadre.html', {'squadre_list': squadre})
 
 
