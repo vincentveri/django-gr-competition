@@ -59,6 +59,9 @@
             {% if squadra.fascia %}· {{ squadra.fascia }}{% endif %}
             {% if squadra.livello %}· {{ squadra.livello }}{% endif %}
           </span>
+          <div class="text-muted">
+            Attrezzi: {% for esercizio in squadra.esercizi.all %}{{ esercizio.attrezzo.nome }}{% if not forloop.last %}, {% endif %}{% empty %}–{% endfor %}
+          </div>
         </div>
         <ul class="list-disc pl-5">
           {% for atleta in squadra.atleti.all %}

@@ -102,7 +102,15 @@ def lista_societa(request):
         squadre = list(
             Squadra.objects.filter(societa=societa)
             .select_related('categoria', 'fascia', 'livello')
-            .prefetch_related(Prefetch('atleti', queryset=Atleta.objects.order_by('cognome', 'nome')))
+            .prefetch_related(
+                Prefetch('atleti', queryset=Atleta.objects.order_by('cognome', 'nome')),
+                Prefetch(
+                    'esercizi',
+                    queryset=EsercizioSquadra.objects.filter(attrezzo__tipo=Attrezzo.TIPO_SQUADRA, attrezzo__is_active=True)
+                    .select_related('attrezzo')
+                    .order_by('attrezzo__nome'),
+                ),
+            )
             .order_by('nome')
         )
         riepiloghi.append({
