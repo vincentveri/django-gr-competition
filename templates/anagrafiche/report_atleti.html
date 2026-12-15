@@ -11,13 +11,13 @@
     {% for sotto in gruppo.categorie %}
       <h3 class="mb-2 text-muted">{% if sotto.categoria %}{{ sotto.categoria }}{% else %}Senza categoria{% endif %} · {{ sotto.atleti|length }}</h3>
       <div class="box mb-4 overflow-x-auto p-0">
-        <table class="w-full border-collapse text-left">
+        <table class="w-full table-fixed border-collapse text-left">
           <thead class="border-b border-line bg-background text-muted">
             <tr>
-              <th class="px-2 py-1 font-medium">Cognome e nome</th>
-              <th class="px-2 py-1 font-medium">Anno</th>
-              <th class="px-2 py-1 font-medium">Società</th>
-              <th class="px-2 py-1 font-medium">Squadra</th>
+              <th class="w-1/4 px-2 py-1 font-medium">Cognome e nome</th>
+              <th class="w-1/4 px-2 py-1 font-medium">Anno</th>
+              <th class="w-1/4 px-2 py-1 font-medium">Società</th>
+              <th class="w-1/4 px-2 py-1 font-medium">Squadra</th>
             </tr>
           </thead>
           <tbody>
