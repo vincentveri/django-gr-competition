@@ -29,6 +29,7 @@
             <th class="px-2 py-1 font-medium">Categoria</th>
             <th class="px-2 py-1 font-medium">Fascia</th>
             <th class="px-2 py-1 font-medium">Livello</th>
+            <th class="px-2 py-1 font-medium">Squadra</th>
           </tr>
         </thead>
         <tbody>
@@ -39,9 +40,10 @@
               <td class="px-2 py-1">{{ atleta.categoria|default_if_none:"" }}</td>
               <td class="px-2 py-1">{{ atleta.fascia|default_if_none:"" }}</td>
               <td class="px-2 py-1">{{ atleta.livello|default_if_none:"" }}</td>
+              <td class="px-2 py-1">{{ atleta.squadre.all|join:", " }}</td>
             </tr>
           {% empty %}
-            <tr><td class="px-2 py-1 text-muted" colspan="5">Nessun atleta presente.</td></tr>
+            <tr><td class="px-2 py-1 text-muted" colspan="6">Nessun atleta presente.</td></tr>
           {% endfor %}
         </tbody>
       </table>

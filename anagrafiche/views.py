@@ -96,6 +96,7 @@ def lista_societa(request):
         atleti = list(
             Atleta.objects.filter(societa=societa)
             .select_related('categoria', 'fascia', 'livello')
+            .prefetch_related('squadre')
             .order_by('cognome', 'nome')
         )
         squadre = list(
@@ -127,7 +128,7 @@ def crea_societa(request):
 
 @login_required
 def lista_atleti(request):
-    atleti = atleti_visibili(request.user).select_related('categoria', 'fascia', 'livello').prefetch_related('esercizi')
+    atleti = atleti_visibili(request.user).select_related('categoria', 'fascia', 'livello').prefetch_related('esercizi', 'squadre')
     attrezzi = list(Attrezzo.objects.filter(tipo=Attrezzo.TIPO_ATLETA, is_active=True).order_by('nome'))
 
     # One row per athlete; for each apparatus a boolean: does the athlete have that exercise?
