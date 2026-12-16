@@ -876,9 +876,33 @@ class OrdineGaraTests(TestCase):
         self.imposta_orari(riga_inizio="2", stop="3")
         self.assertEqual(self.orari(), [("A", ""), ("B", "09:00:00"), ("C", "09:01:30"), ("D", "")])
         self.imposta_orari(riga_inizio="3")
-        self.assertEqual(self.orari(), [("A", ""), ("B", ""), ("C", "09:00:00"), ("D", "09:01:30")])
+        self.assertEqual(self.orari(), [("A", ""), ("B", "09:00:00"), ("C", "09:00:00"), ("D", "09:01:30")])
         r = self.imposta_orari(riga_inizio="3", stop="2")
         self.assertContains(r, "Lo stop non può essere precedente")
+
+    def test_new_times_keep_the_other_rows(self):
+        from .models import OrarioGara
+
+        for nome in ["A", "B", "C", "D"]:
+            self.atleta(nome, ["Palla"])
+        self.genera()
+        self.imposta_orari(stop="2")
+        self.imposta_orari(inizio="14:00:00", riga_inizio="3")
+        self.assertEqual(self.orari(), [
+            ("A", "09:00:00"), ("B", "09:01:30"), ("C", "14:00:00"), ("D", "14:01:30"),
+        ])
+        # Both ranges still apply after a reorder.
+        a, b, c, d = self.OrdineGara.objects.values_list("pk", flat=True)
+        self.riordina([d, b, c, a])
+        self.assertEqual(self.orari(), [
+            ("D", "09:00:00"), ("B", "09:01:30"), ("C", "14:00:00"), ("A", "14:01:30"),
+        ])
+        # A range in the middle only changes its own rows.
+        self.imposta_orari(inizio="11:00:00", riga_inizio="2", stop="3")
+        self.assertEqual([o for _, o in self.orari()], ["09:00:00", "11:00:00", "11:01:30", "14:01:30"])
+        # A range covering everything replaces the previous ones.
+        self.imposta_orari(inizio="16:00:00")
+        self.assertEqual(OrarioGara.objects.count(), 1)
 
     def test_reset_times_of_one_list_only(self):
         from .models import OrarioGara

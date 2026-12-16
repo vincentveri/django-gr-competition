@@ -442,7 +442,7 @@ def _render_genera_ordine_gara(request, form, form_orari=None):
         if form_orari is not None and form_orari.prefix == tipo:
             orari = form_orari
         else:
-            salvati = OrarioGara.objects.filter(tipo=tipo).values('inizio', 'durata', 'riga_inizio', 'stop').first()
+            salvati = OrarioGara.objects.filter(tipo=tipo).values('inizio', 'durata', 'riga_inizio', 'stop').last()
             orari = OrariGaraForm(prefix=tipo, initial=salvati)
         ultima = ordine_gara.elenco(tipo).exclude(orario='').last()
         elenchi.append({
@@ -463,9 +463,7 @@ def orari_ordine_gara(request, tipo):
     form = OrariGaraForm(request.POST, prefix=tipo)
     if not form.is_valid():
         return _render_genera_ordine_gara(request, GeneraOrdineGaraForm(), form)
-    with transaction.atomic():
-        OrarioGara.objects.update_or_create(tipo=tipo, defaults=form.cleaned_data)
-        ordine_gara.ricalcola_orari(tipo)
+    ordine_gara.aggiungi_orari(tipo, **form.cleaned_data)
     messages.success(request, "Orari salvati.")
     return redirect('genera_ordine_gara')
 

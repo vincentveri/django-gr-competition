@@ -116,27 +116,41 @@ def _secondi(testo):
 
 @transaction.atomic
 def ricalcola_orari(tipo):
-    """Set the orario of every row from its position: inizio, inizio + durata, inizio + 2 durate…
+    """Set the orario of every row from its position and the saved OrarioGara ranges.
 
-    Only the rows from `riga_inizio` to `stop` get a time (the first of them gets `inizio`);
-    the others are left empty.
-    To be called whenever rows are added, removed or reordered. Does nothing until a start time
-    and a duration have been entered. Returns {row pk: orario}.
+    Each range covers the rows from `riga_inizio` to `stop`: the first gets `inizio`, the next
+    `inizio` + `durata`, and so on. Ranges are applied oldest first, so a newer one wins where
+    they overlap. Rows outside every range are left empty.
+    To be called whenever rows are added, removed or reordered. Does nothing until a range has
+    been entered. Returns {row pk: orario}.
     """
-    impostazioni = OrarioGara.objects.filter(tipo=tipo).first()
+    intervalli = list(OrarioGara.objects.filter(tipo=tipo).order_by("pk"))
     righe = list(elenco(tipo).select_for_update())
-    if impostazioni:
-        inizio, durata = _secondi(impostazioni.inizio), _secondi(impostazioni.durata)
-        prima = impostazioni.riga_inizio or 1
-        ultima = impostazioni.stop or len(righe)
-        for posizione, riga in enumerate(righe, start=1):
-            if not prima <= posizione <= ultima:
-                riga.orario = ""
-                continue
-            totale = (inizio + (posizione - prima) * durata) % 86400  # wraps after midnight
-            riga.orario = f"{totale // 3600:02}:{totale // 60 % 60:02}:{totale % 60:02}"
+    if intervalli:
+        for riga in righe:
+            riga.orario = ""
+        for intervallo in intervalli:
+            inizio, durata = _secondi(intervallo.inizio), _secondi(intervallo.durata)
+            prima = intervallo.riga_inizio or 1
+            for indice, riga in enumerate(righe[prima - 1:intervallo.stop]):
+                totale = (inizio + indice * durata) % 86400  # wraps after midnight
+                riga.orario = f"{totale // 3600:02}:{totale // 60 % 60:02}:{totale % 60:02}"
         OrdineGara.objects.bulk_update(righe, ["orario"])
     return {riga.pk: riga.orario for riga in righe}
+
+
+@transaction.atomic
+def aggiungi_orari(tipo, inizio, durata, riga_inizio=None, stop=None):
+    """Add a range of times to one list, keeping the times of the rows outside of it."""
+    # Older ranges lying entirely inside the new one can no longer affect any row.
+    coperti = OrarioGara.objects.filter(tipo=tipo)
+    if (riga_inizio or 1) > 1:
+        coperti = coperti.filter(riga_inizio__gte=riga_inizio)
+    if stop:
+        coperti = coperti.filter(stop__lte=stop)
+    coperti.delete()
+    OrarioGara.objects.create(tipo=tipo, inizio=inizio, durata=durata, riga_inizio=riga_inizio, stop=stop)
+    ricalcola_orari(tipo)
 
 
 @transaction.atomic

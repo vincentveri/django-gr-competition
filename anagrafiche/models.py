@@ -287,13 +287,17 @@ class OrdineGara(models.Model):
 
 
 class OrarioGara(models.Model):
-    """Start time and duration of each entry, for the running order of one tipo."""
+    """Start time and duration for a range of rows of the running order of one tipo.
+
+    A list can have several ranges; where they overlap, the most recent one wins.
+    """
 
     class Meta:
         verbose_name = "Orario di gara"
         verbose_name_plural = "Orari di gara"
+        ordering = ["pk"]
 
-    tipo = models.CharField(max_length=10, choices=Attrezzo.TIPO_CHOICES, unique=True)
+    tipo = models.CharField(max_length=10, choices=Attrezzo.TIPO_CHOICES)
     inizio = models.CharField(max_length=8)
     durata = models.CharField(max_length=8)
     # Only the rows from `riga_inizio` to `stop` (1-based, inclusive) get a time;
