@@ -618,6 +618,28 @@ class OrdineGaraTests(TestCase):
         self.genera(categorie=[self.junior, self.allieve])
         self.assertEqual([r[0] for r in self.elenco()], ["Verdi", "Verdi", "Rossi", "Rossi"])
 
+    def test_categories_from_youngest_to_oldest(self):
+        from .models import Categoria
+
+        nomi = [
+            "Esordienti", "Allieve 1 (2018-2017)", "allieve  2", "Allieve 3", "Allieve 4", "Allieve 5",
+            "Junior 1", "Junior 2", "Senior 1", "Senior 2 (2009-prec.)", "Altra",
+        ]
+        categorie = {n: Categoria.objects.create(nome=n) for n in reversed(nomi)}
+        for nome, categoria in categorie.items():
+            self.atleta(nome, ["Palla"], categoria=categoria)
+        self.genera(categorie=categorie.values())
+        self.assertEqual([r[0] for r in self.elenco()], nomi)
+
+    def test_same_apparatus_youngest_first(self):
+        for cognome, anno, attrezzo in [("Aaa", 2019, "Palla"), ("Bbb", None, "Palla"),
+                                        ("Ccc", 2021, "Palla"), ("Ddd", 2019, "Cerchio")]:
+            atleta = self.atleta(cognome, [attrezzo])
+            atleta.anno_nascita = anno
+            atleta.save()
+        self.genera()
+        self.assertEqual([r[0] for r in self.elenco()], ["Ddd", "Ccc", "Aaa", "Bbb"])
+
     def test_filters_by_category_and_level(self):
         self.atleta("Dentro", ["Palla"])
         self.atleta("AltroLivello", ["Palla"], livello=self.oro)

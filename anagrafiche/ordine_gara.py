@@ -1,25 +1,43 @@
 """Generation of the running order (OrdineGara).
 
-Athletes (or squadre) are grouped by categoria. Within a categoria:
+Athletes (or squadre) are grouped by categoria, youngest categoria first (ORDINE_CATEGORIE).
+Within a categoria:
 - each one's apparatus are sorted by ORDINE_ATTREZZI: the first is performed in rotation 1,
   the second in rotation 2, and so on;
-- rotation 1 is sorted by apparatus, following ORDINE_ATTREZZI;
+- rotation 1 is sorted by apparatus, following ORDINE_ATTREZZI; athletes with the same apparatus
+  are sorted youngest first, then by name;
 - the following rotations keep the order of rotation 1, skipping who has no further apparatus.
 
 Athletes with no apparatus are listed with an empty one, unless they belong to a squadra:
 those only compete with their team and are left out.
 """
+import re
+
 from django.db import transaction
-from django.db.models import Prefetch
+from django.db.models import F, Prefetch
 
 from .models import Atleta, Attrezzo, Esercizio, EsercizioSquadra, OrdineGara, Squadra
 
 
 ORDINE_ATTREZZI = ["corpo libero", "cerchio", "nastro", "palla", "clavette"]
 
+# From the youngest to the oldest (birth years in the comments).
+ORDINE_CATEGORIE = [
+    "esordienti",  # 2021-2019
+    "allieve 1",   # 2018-2017
+    "allieve 2",   # 2016
+    "allieve 3",   # 2015
+    "allieve 4",   # 2014
+    "allieve 5",   # 2013
+    "junior 1",    # 2012
+    "junior 2",    # 2011
+    "senior 1",    # 2010
+    "senior 2",    # 2009 and earlier
+]
+
 # tipo -> (participant model, exercise model, OrdineGara field, sort fields)
 TIPI = {
-    Attrezzo.TIPO_ATLETA: (Atleta, Esercizio, "atleta", ("cognome", "nome", "pk")),
+    Attrezzo.TIPO_ATLETA: (Atleta, Esercizio, "atleta", (F("anno_nascita").desc(nulls_last=True), "cognome", "nome", "pk")),
     Attrezzo.TIPO_SQUADRA: (Squadra, EsercizioSquadra, "squadra", ("nome", "pk")),
 }
 
@@ -32,6 +50,15 @@ def chiave_attrezzo(attrezzo):
     if nome in ORDINE_ATTREZZI:
         return (0, ORDINE_ATTREZZI.index(nome), "")
     return (1, 0, nome)
+
+
+def chiave_categoria(categoria):
+    """Sort key: the categorie in ORDINE_CATEGORIE first, then any other by name."""
+    # Ignore case, extra spaces and a trailing "(years)", e.g. "Allieve 1 (2018-2017)".
+    nome = " ".join(re.sub(r"\(.*?\)", "", categoria.nome).split()).casefold()
+    if nome in ORDINE_CATEGORIE:
+        return (0, ORDINE_CATEGORIE.index(nome), "", categoria.pk)
+    return (1, 0, nome, categoria.pk)
 
 
 def calcola(tipo, categorie, livelli):
@@ -61,8 +88,8 @@ def calcola(tipo, categorie, livelli):
         gruppi.setdefault(partecipante.categoria, []).append((partecipante, attrezzi or [None]))
 
     righe = []
-    for categoria in sorted(gruppi, key=lambda c: (c.nome.casefold(), c.pk)):
-        # Stable sort: with the same first apparatus, the queryset order (by name) is kept.
+    for categoria in sorted(gruppi, key=chiave_categoria):
+        # Stable sort: with the same first apparatus, the queryset order is kept.
         gruppo = sorted(gruppi[categoria], key=lambda voce: chiave_attrezzo(voce[1][0]))
         for indice in range(max(len(attrezzi) for _, attrezzi in gruppo)):
             for partecipante, attrezzi in gruppo:
