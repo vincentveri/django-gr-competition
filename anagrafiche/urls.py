@@ -26,6 +26,7 @@ urlpatterns = [
     path('squadre/<int:pk>/', views.dettaglio_squadra, name='dettaglio_squadra'),
     path('ordine-gara/', views.genera_ordine_gara, name='genera_ordine_gara'),
     path('ordine-gara/righe/<int:pk>/attrezzo/', views.attrezzo_ordine_gara, name='attrezzo_ordine_gara'),
+    path('ordine-gara/righe/<int:pk>/elimina/', views.elimina_ordine_gara, name='elimina_ordine_gara'),
     path('ordine-gara/<str:tipo>/', views.modifica_ordine_gara, name='ordine_gara'),
     path('ordine-gara/<str:tipo>/riordina/', views.riordina_ordine_gara, name='riordina_ordine_gara'),
     path('impostazioni/dropbox/', views.autorizza_dropbox, name='autorizza_dropbox'),

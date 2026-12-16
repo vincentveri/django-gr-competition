@@ -23,6 +23,7 @@
             <th class="px-2 py-1 font-medium">Livello</th>
             <th class="px-2 py-1 font-medium">Rotazione</th>
             <th class="px-2 py-1 font-medium">Attrezzo</th>
+            <th class="px-2 py-1"><span class="sr-only">Azioni</span></th>
           </tr>
         </thead>
         <tbody>
@@ -43,6 +44,9 @@
                     <option value="{{ attrezzo.pk }}"{% if attrezzo.pk == riga.attrezzo_id %} selected{% endif %}>{{ attrezzo }}</option>
                   {% endfor %}
                 </select>
+              </td>
+              <td class="px-2 py-1 text-right">
+                <button type="button" class="cursor-pointer text-danger hover:underline disabled:cursor-not-allowed disabled:opacity-50" data-elimina="{% url 'elimina_ordine_gara' riga.pk %}">Elimina</button>
               </td>
             </tr>
             {% endwith %}

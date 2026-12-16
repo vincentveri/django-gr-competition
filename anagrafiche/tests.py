@@ -689,10 +689,38 @@ class OrdineGaraTests(TestCase):
         )
 
     def test_change_apparatus(self):
-        self.atleta("Rossi", ["Palla"])
+        atleta = self.atleta("Rossi", ["Palla"])
         self.genera()
+        Esercizio.objects.create(atleta=atleta, attrezzo=self.att["Nastro"])
         self.assertEqual(self.cambia(self.OrdineGara.objects.get(), "Nastro").status_code, 200)
         self.assertEqual(self.elenco(), [("Rossi", 1, "Nastro")])
+
+    def test_select_offers_only_athlete_apparatus(self):
+        self.atleta("Rossi", ["Palla", "Cerchio"])
+        self.genera()
+        r = self.client.get(reverse("ordine_gara", args=["atleta"]))
+        for voce in r.context["voci"]:
+            self.assertEqual([a.nome for a in voce["scelte"]], ["Cerchio", "Palla"])
+
+    def test_apparatus_not_defined_for_athlete_rejected(self):
+        self.atleta("Rossi", ["Palla"])
+        self.genera()
+        self.assertEqual(self.cambia(self.OrdineGara.objects.get(), "Nastro").status_code, 400)
+        self.assertEqual(self.elenco(), [("Rossi", 1, "Palla")])
+
+    def elimina(self, riga):
+        return self.client.post(
+            reverse("elimina_ordine_gara", args=[riga.pk]), {}, content_type="application/json",
+        )
+
+    def test_delete_row_renumbers_the_rest(self):
+        for nome in ["A", "B", "C"]:
+            self.atleta(nome, ["Palla"])
+        self.genera()
+        self.assertEqual(self.elimina(self.OrdineGara.objects.get(atleta__cognome="B")).status_code, 200)
+        self.assertEqual([r[0] for r in self.elenco()], ["A", "C"])
+        self.assertEqual(list(self.OrdineGara.objects.values_list("ordine", flat=True)), [1, 2])
+        self.assertTrue(Atleta.objects.filter(cognome="B").exists())
 
     def test_change_to_apparatus_of_other_rotation_swaps(self):
         self.atleta("Rossi", ["Cerchio", "Palla"])
@@ -716,3 +744,5 @@ class OrdineGaraTests(TestCase):
         self.assertEqual(self.client.get(reverse("ordine_gara", args=["atleta"])).status_code, 403)
         self.assertEqual(self.riordina([riga.pk]).status_code, 403)
         self.assertEqual(self.cambia(riga, "Nastro").status_code, 403)
+        self.assertEqual(self.elimina(riga).status_code, 403)
+        self.assertTrue(self.OrdineGara.objects.filter(pk=riga.pk).exists())

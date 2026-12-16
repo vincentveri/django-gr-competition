@@ -463,16 +463,17 @@ def modifica_ordine_gara(request, tipo):
         'attrezzo',
         'atleta__societa', 'atleta__categoria', 'atleta__livello',
         'squadra__societa', 'squadra__categoria', 'squadra__livello',
-    )
-    attrezzi = sorted(
-        Attrezzo.objects.filter(tipo=tipo, is_active=True), key=ordine_gara.chiave_attrezzo,
-    )
+    ).prefetch_related('atleta__esercizi__attrezzo', 'squadra__esercizi__attrezzo')
     voci = []
     for riga in righe:
-        scelte = list(attrezzi)
+        partecipante = riga.atleta or riga.squadra
+        scelte = sorted(
+            (e.attrezzo for e in partecipante.esercizi.all() if e.attrezzo.is_active and e.attrezzo.tipo == tipo),
+            key=ordine_gara.chiave_attrezzo,
+        )
         if riga.attrezzo and riga.attrezzo not in scelte:  # deactivated after being assigned
             scelte.append(riga.attrezzo)
-        voci.append({'riga': riga, 'partecipante': riga.atleta or riga.squadra, 'scelte': scelte})
+        voci.append({'riga': riga, 'partecipante': partecipante, 'scelte': scelte})
     return render(request, 'anagrafiche/ordine_gara.html', {'tipo': tipo, 'voci': voci})
 
 
@@ -508,8 +509,29 @@ def attrezzo_ordine_gara(request, pk):
         attrezzo_id = int(json.loads(request.body)['attrezzo'])
     except (ValueError, TypeError, KeyError):
         return JsonResponse({'errore': "Richiesta non valida."}, status=400)
-    attrezzo = Attrezzo.objects.filter(pk=attrezzo_id, tipo=tipo, is_active=True).first()
+    partecipante = riga.atleta or riga.squadra
+    attrezzo = Attrezzo.objects.filter(
+        pk=attrezzo_id, tipo=tipo, is_active=True,
+        pk__in=partecipante.esercizi.values('attrezzo_id'),
+    ).first()
     if attrezzo is None:
         return JsonResponse({'errore': "Attrezzo non valido."}, status=400)
     modificate = ordine_gara.cambia_attrezzo(riga, attrezzo)
     return JsonResponse({'righe': [{'id': r.pk, 'attrezzo': r.attrezzo_id} for r in modificate]})
+
+
+@require_POST
+@login_required
+def elimina_ordine_gara(request, pk):
+    if not request.user.is_superuser:
+        raise PermissionDenied
+    with transaction.atomic():
+        riga = get_object_or_404(OrdineGara, pk=pk)
+        tipo = Attrezzo.TIPO_ATLETA if riga.atleta_id else Attrezzo.TIPO_SQUADRA
+        riga.delete()
+        # Close the gap left in the numbering.
+        rimaste = list(ordine_gara.elenco(tipo).select_for_update())
+        for posizione, altra in enumerate(rimaste, start=1):
+            altra.ordine = posizione
+        OrdineGara.objects.bulk_update(rimaste, ['ordine'])
+    return JsonResponse({'ok': True})

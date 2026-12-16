@@ -32,10 +32,14 @@ export function initOrdineGara(container) {
         // What is on screen may no longer match the database: stop until the page is reloaded.
         failed = true;
         sortable.option("disabled", true);
-        container.querySelectorAll("select").forEach((s) => (s.disabled = true));
+        container.querySelectorAll("select, button").forEach((s) => (s.disabled = true));
         show(`Salvataggio non riuscito. ${error.message} Ricarica la pagina.`, "text-danger");
       }
     });
+  }
+
+  function renumber() {
+    body.querySelectorAll("[data-posizione]").forEach((cell, i) => (cell.textContent = i + 1));
   }
 
   const sortable = Sortable.create(body, {
@@ -44,10 +48,22 @@ export function initOrdineGara(container) {
     onEnd(event) {
       if (event.oldIndex === event.newIndex) return;
       const rows = [...body.querySelectorAll("tr[data-id]")];
-      rows.forEach((row, i) => (row.querySelector("[data-posizione]").textContent = i + 1));
+      renumber();
       const ids = rows.map((row) => Number(row.dataset.id));
       save(container.dataset.urlRiordina, () => ({ ids }));
     },
+  });
+
+  body.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-elimina]");
+    if (!button || !window.confirm("Eliminare questa riga dall'ordine di gara?")) return;
+    const row = button.closest("tr");
+    // Removed right away, so a drag made while the request is pending sends the right ids.
+    row.remove();
+    renumber();
+    save(button.dataset.elimina, () => ({}), () => {
+      if (!body.querySelector("tr[data-id]")) window.location.reload();
+    });
   });
 
   body.addEventListener("change", (event) => {
