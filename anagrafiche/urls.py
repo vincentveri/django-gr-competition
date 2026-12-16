@@ -34,6 +34,7 @@ urlpatterns = [
     path('ordine-gara/<str:tipo>/orari/', views.orari_ordine_gara, name='orari_ordine_gara'),
     path('ordine-gara/<str:tipo>/orari/azzera/', views.azzera_orari_ordine_gara, name='azzera_orari_ordine_gara'),
     path('ordine-gara/<str:tipo>/riordina/', views.riordina_ordine_gara, name='riordina_ordine_gara'),
+    path('premiazioni/', views.report_premiazioni, name='report_premiazioni'),
     path('impostazioni/dropbox/', views.autorizza_dropbox, name='autorizza_dropbox'),
     path('attrezzi/', views.lista_attrezzi, name='lista_attrezzi'),
     path('attrezzi/nuovo/', views.crea_attrezzo, name='crea_attrezzo'),

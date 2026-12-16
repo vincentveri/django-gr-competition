@@ -348,3 +348,23 @@ class OrariGaraForm(forms.Form):
         if durata == "00:00:00":
             raise forms.ValidationError("La durata deve essere maggiore di zero.")
         return durata
+
+
+class PremiazioniForm(forms.Form):
+    """Additional medals and cups for each podium, to cover athletes or squadre with the same score."""
+
+    atleta_1 = forms.IntegerField(label="1° posto", required=False, min_value=0, max_value=100)
+    atleta_2 = forms.IntegerField(label="2° posto", required=False, min_value=0, max_value=100)
+    atleta_3 = forms.IntegerField(label="3° posto", required=False, min_value=0, max_value=100)
+    squadra_1 = forms.IntegerField(label="1° posto", required=False, min_value=0, max_value=100)
+    squadra_2 = forms.IntegerField(label="2° posto", required=False, min_value=0, max_value=100)
+    squadra_3 = forms.IntegerField(label="3° posto", required=False, min_value=0, max_value=100)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            field.widget.attrs.update({"class": "input", "placeholder": "0"})
+
+    def extra(self, tipo):
+        dati = getattr(self, "cleaned_data", {})
+        return [dati.get(f"{tipo}_{posto}") or 0 for posto in (1, 2, 3)]

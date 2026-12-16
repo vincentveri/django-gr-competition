@@ -16,8 +16,8 @@ from django.views.decorators.http import require_POST
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 
 from .dropbox_storage import DropboxNonAutorizzato, flusso_oauth, scambia_codice
-from . import ordine_gara
-from .forms import GeneraOrdineGaraForm, OrariGaraForm
+from . import ordine_gara, premiazioni
+from .forms import GeneraOrdineGaraForm, OrariGaraForm, PremiazioniForm
 from .forms import CodiceDropboxForm, AccountForm, RegistrazioneSocietaForm, AtletaForm, AtletaFormSet, AttrezzoForm, esercizio_formset_class, esercizio_squadra_formset_class, SocietaForm, SquadraForm
 from django.forms import modelformset_factory
 
@@ -628,3 +628,26 @@ def elenco_ordine_gara(request):
     )
     voci = [{'riga': riga, 'partecipante': riga.atleta or riga.squadra} for riga in righe]
     return render(request, 'anagrafiche/elenco_ordine_gara.html', {'voci': voci})
+
+
+@login_required
+def report_premiazioni(request):
+    """Superusers see how many medals and cups to buy, per categoria and livello."""
+    if not request.user.is_superuser:
+        raise PermissionDenied
+    form = PremiazioniForm(request.GET or None)
+    if form.is_bound:
+        form.is_valid()
+    sezioni = []
+    for tipo, titolo, premio, posti in [
+        (Attrezzo.TIPO_ATLETA, "Individuali", "Medaglie", ["Oro", "Argento", "Bronzo"]),
+        (Attrezzo.TIPO_SQUADRA, "Squadre", "Coppe", ["1° posto", "2° posto", "3° posto"]),
+    ]:
+        sezioni.append({
+            'titolo': titolo, 'premio': premio, 'posti': posti,
+            'campi': [form[f'{tipo}_{posto}'] for posto in (1, 2, 3)],
+            **premiazioni.riepilogo(tipo, form.extra(tipo)),
+        })
+    for sezione in sezioni:
+        sezione['acquisto'] = list(zip(sezione['posti'], sezione['totali']))
+    return render(request, 'anagrafiche/report_premiazioni.html', {'sezioni': sezioni})

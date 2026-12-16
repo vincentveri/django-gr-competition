@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+
+{% block title %}Premiazioni · GR Competition{% endblock %}
+
+{% block content %}
+  <h1 class="mb-2">Premiazioni</h1>
+  <p class="mb-6 max-w-3xl text-muted">
+    Un podio per ogni combinazione di categoria e livello, calcolato sui partecipanti presenti nell'ordine di gara.
+    I premi per gli ex aequo si aggiungono a ogni podio, partendo dal 1° posto, senza mai superare il numero dei partecipanti.
+  </p>
+
+  <form method="get" class="space-y-8">
+    {% for sezione in sezioni %}
+      <section>
+        <h2 class="mb-3 font-semibold">{{ sezione.titolo }} · {{ sezione.premio }}</h2>
+
+        <div class="mb-4 grid max-w-3xl gap-3 sm:grid-cols-4">
+          {% for posto, quantita in sezione.acquisto %}
+            <div class="box">
+              <div class="text-muted">{{ posto }}</div>
+              <div class="text-2xl font-semibold tabular-nums">{{ quantita }}</div>
+            </div>
+          {% endfor %}
+          <div class="box border-primary">
+            <div class="text-muted">Totale {{ sezione.premio|lower }}</div>
+            <div class="text-2xl font-semibold text-primary tabular-nums">{{ sezione.totale }}</div>
+          </div>
+        </div>
+
+        <fieldset class="box mb-4 max-w-3xl">
+          <legend class="px-1 font-medium">{{ sezione.premio }} in più per podio, per gli ex aequo</legend>
+          <div class="grid gap-3 sm:grid-cols-3">
+            {% for campo in sezione.campi %}
+              <div>
+                <label class="label" for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+                {{ campo }}
+                {% for error in campo.errors %}<p class="mt-1 text-danger" role="alert">{{ error }}</p>{% endfor %}
+              </div>
+            {% endfor %}
+          </div>
+        </fieldset>
+
+        {% if sezione.podi %}
+          <div class="box overflow-x-auto p-0">
+            <table class="w-full border-collapse text-left">
+              <thead class="border-b border-line bg-background text-muted">
+                <tr>
+                  <th class="px-2 py-1 font-medium">Categoria</th>
+                  <th class="px-2 py-1 font-medium">Livello</th>
+                  <th class="px-2 py-1 text-right font-medium">Partecipanti</th>
+                  {% for posto in sezione.posti %}<th class="px-2 py-1 text-right font-medium">{{ posto }}</th>{% endfor %}
+                </tr>
+              </thead>
+              <tbody>
+                {% for podio in sezione.podi %}
+                  <tr class="odd:bg-surface even:bg-background">
+                    <td class="px-2 py-1">{{ podio.categoria|default_if_none:"Senza categoria" }}</td>
+                    <td class="px-2 py-1">{{ podio.livello|default_if_none:"Senza livello" }}</td>
+                    <td class="px-2 py-1 text-right tabular-nums">{{ podio.partecipanti }}</td>
+                    {% for quantita in podio.premi %}<td class="px-2 py-1 text-right tabular-nums">{{ quantita }}</td>{% endfor %}
+                  </tr>
+                {% endfor %}
+              </tbody>
+              <tfoot class="border-t border-line font-semibold">
+                <tr>
+                  <td class="px-2 py-1" colspan="2">Totale</td>
+                  <td class="px-2 py-1 text-right tabular-nums">{{ sezione.partecipanti }}</td>
+                  {% for quantita in sezione.totali %}<td class="px-2 py-1 text-right tabular-nums">{{ quantita }}</td>{% endfor %}
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        {% else %}
+          <p class="text-muted">Nessun partecipante nell'ordine di gara.</p>
+        {% endif %}
+      </section>
+    {% endfor %}
+
+    <button type="submit" class="btn">Aggiorna report</button>
+  </form>
+{% endblock %}

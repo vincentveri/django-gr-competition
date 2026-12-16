@@ -991,3 +991,77 @@ class ElencoOrdineGaraTests(TestCase):
         self.assertEqual([v["riga"] for v in r.context["voci"]], [presto, tardi, senza])
         for testo in ["Stelle", "Anna Rossi", "Bea Verdi", "Altra", "Ordine Gara"]:
             self.assertContains(r, testo)
+
+
+class PremiazioniTests(TestCase):
+    def setUp(self):
+        from .models import Categoria, Livello, OrdineGara
+
+        self.OrdineGara = OrdineGara
+        self.allieve = Categoria.objects.create(nome="Allieve 1")
+        self.esordienti = Categoria.objects.create(nome="Esordienti")
+        self.base = Livello.objects.create(nome="Base")
+        self.oro = Livello.objects.create(nome="Oro")
+        admin = get_user_model().objects.create_superuser("admin", "admin@example.com", "x")
+        self.client.force_login(admin)
+
+    def atleti(self, quanti, categoria, livello):
+        for i in range(quanti):
+            atleta = Atleta.objects.create(nome="A", cognome=str(i), categoria=categoria, livello=livello)
+            self.OrdineGara.objects.create(ordine=1, atleta=atleta)
+
+    def sezioni(self, **params):
+        return self.client.get(reverse("report_premiazioni"), params).context["sezioni"]
+
+    def test_places_limited_by_participants(self):
+        from .premiazioni import premi_per_podio
+
+        for partecipanti, attesi in [(0, [0, 0, 0]), (1, [1, 0, 0]), (2, [1, 1, 0]), (3, [1, 1, 1]), (10, [1, 1, 1])]:
+            self.assertEqual(premi_per_podio(partecipanti, [0, 0, 0]), attesi)
+
+    def test_extra_for_equal_scores_limited_by_participants(self):
+        from .premiazioni import premi_per_podio
+
+        self.assertEqual(premi_per_podio(10, [1, 2, 3]), [2, 3, 4])
+        self.assertEqual(premi_per_podio(5, [1, 2, 3]), [2, 2, 1])
+        self.assertEqual(premi_per_podio(2, [1, 1, 1]), [1, 1, 0])
+
+    def test_one_podium_per_categoria_and_livello(self):
+        self.atleti(5, self.allieve, self.base)
+        self.atleti(2, self.allieve, self.oro)
+        self.atleti(1, self.esordienti, self.base)
+        medaglie = self.sezioni()[0]
+        self.assertEqual(
+            [(p["categoria"], p["livello"], p["premi"]) for p in medaglie["podi"]],
+            [("Esordienti", "Base", [1, 0, 0]), ("Allieve 1", "Base", [1, 1, 1]), ("Allieve 1", "Oro", [1, 1, 0])],
+        )
+        self.assertEqual((medaglie["totali"], medaglie["totale"]), ([3, 2, 1], 6))
+
+    def test_athlete_with_two_apparatus_counts_once(self):
+        atleta = Atleta.objects.create(nome="A", cognome="B", categoria=self.allieve, livello=self.base)
+        for nome in ["Palla", "Nastro"]:
+            self.OrdineGara.objects.create(ordine=1, atleta=atleta, attrezzo=Attrezzo.objects.create(nome=nome))
+        self.assertEqual(self.sezioni()[0]["partecipanti"], 1)
+
+    def test_athletes_not_in_the_running_order_are_not_counted(self):
+        Atleta.objects.create(nome="A", cognome="B", categoria=self.allieve, livello=self.base)
+        self.assertEqual(self.sezioni()[0]["totale"], 0)
+
+    def test_cups_are_separate_and_have_their_own_extras(self):
+        self.atleti(5, self.allieve, self.base)
+        for i in range(4):
+            squadra = Squadra.objects.create(nome=str(i), categoria=self.allieve, livello=self.base)
+            self.OrdineGara.objects.create(ordine=1, squadra=squadra)
+        medaglie, coppe = self.sezioni(squadra_3="1")
+        self.assertEqual(medaglie["totali"], [1, 1, 1])
+        self.assertEqual(coppe["totali"], [1, 1, 2])
+
+    def test_invalid_extra_is_ignored_and_reported(self):
+        self.atleti(5, self.allieve, self.base)
+        r = self.client.get(reverse("report_premiazioni"), {"atleta_1": "-3"})
+        self.assertEqual(r.context["sezioni"][0]["totali"], [1, 1, 1])
+        self.assertTrue(r.context["sezioni"][0]["campi"][0].errors)
+
+    def test_superuser_only(self):
+        login_con_societa(self.client)
+        self.assertEqual(self.client.get(reverse("report_premiazioni")).status_code, 403)
