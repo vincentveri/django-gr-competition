@@ -817,12 +817,58 @@ class OrdineGaraTests(TestCase):
         self.assertFalse(self.OrdineGara.objects.exists())
         self.assertTrue(Squadra.objects.filter(pk=squadra.pk).exists())
 
+    def imposta_orari(self, inizio="09:00:00", durata="00:01:30", tipo="atleta"):
+        return self.client.post(reverse("orari_ordine_gara", args=[tipo]), {
+            f"{tipo}-inizio": inizio, f"{tipo}-durata": durata,
+        })
+
+    def orari(self):
+        return list(self.OrdineGara.objects.values_list("atleta__cognome", "orario"))
+
+    def test_times_are_computed_from_start_and_duration(self):
+        for nome in ["A", "B", "C"]:
+            self.atleta(nome, ["Palla"])
+        self.genera()
+        self.assertRedirects(self.imposta_orari(), reverse("genera_ordine_gara"))
+        self.assertEqual(self.orari(), [("A", "09:00:00"), ("B", "09:01:30"), ("C", "09:03:00")])
+        r = self.client.get(reverse("genera_ordine_gara"))
+        self.assertEqual(r.context["elenchi"][0]["ultimo_orario"], "09:03:00")
+        self.assertEqual(r.context["elenchi"][1]["ultimo_orario"], "")
+
+    def test_times_follow_reorder_and_delete(self):
+        for nome in ["A", "B", "C"]:
+            self.atleta(nome, ["Palla"])
+        self.genera()
+        self.imposta_orari()
+        a, b, c = self.OrdineGara.objects.values_list("pk", flat=True)
+        r = self.riordina([c, a, b])
+        self.assertEqual(r.json()["orari"], {str(c): "09:00:00", str(a): "09:01:30", str(b): "09:03:00"})
+        self.elimina(self.OrdineGara.objects.get(pk=a))
+        self.assertEqual(self.orari(), [("C", "09:00:00"), ("B", "09:01:30")])
+
+    def test_appended_rows_continue_the_times(self):
+        self.atleta("A", ["Palla"])
+        self.atleta("B", ["Palla"], livello=self.oro)
+        self.genera()
+        self.imposta_orari()
+        self.genera(livelli=[self.oro])
+        self.assertEqual(self.orari(), [("A", "09:00:00"), ("B", "09:01:30")])
+
+    def test_invalid_times_are_rejected(self):
+        self.atleta("A", ["Palla"])
+        self.genera()
+        for inizio, durata in [("9", "00:01:30"), ("25:00:00", "00:01:30"),
+                               ("09:00:00", "90"), ("09:00:00", "00:00:00"), ("", "")]:
+            self.assertEqual(self.imposta_orari(inizio, durata).status_code, 200)
+        self.assertEqual(self.orari(), [("A", "")])
+
     def test_superuser_only(self):
         self.atleta("Rossi", ["Palla"])
         self.genera()
         riga = self.OrdineGara.objects.get()
         login_con_societa(self.client)
         self.assertEqual(self.client.post(reverse("svuota_ordine_gara")).status_code, 403)
+        self.assertEqual(self.imposta_orari().status_code, 403)
         self.assertEqual(self.client.get(reverse("genera_ordine_gara")).status_code, 403)
         self.assertEqual(self.client.get(reverse("ordine_gara", args=["atleta"])).status_code, 403)
         self.assertEqual(self.riordina([riga.pk]).status_code, 403)

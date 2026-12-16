@@ -42,6 +42,14 @@ export function initOrdineGara(container) {
     body.querySelectorAll("[data-posizione]").forEach((cell, i) => (cell.textContent = i + 1));
   }
 
+  // Times depend on the position, so the server sends them back after a reorder or a delete.
+  function updateTimes(data) {
+    Object.entries(data.orari).forEach(([id, orario]) => {
+      const cell = body.querySelector(`tr[data-id="${id}"] [data-orario]`);
+      if (cell) cell.textContent = orario;
+    });
+  }
+
   const sortable = Sortable.create(body, {
     handle: ".drag-handle",
     animation: 150,
@@ -50,7 +58,7 @@ export function initOrdineGara(container) {
       const rows = [...body.querySelectorAll("tr[data-id]")];
       renumber();
       const ids = rows.map((row) => Number(row.dataset.id));
-      save(container.dataset.urlRiordina, () => ({ ids }));
+      save(container.dataset.urlRiordina, () => ({ ids }), updateTimes);
     },
   });
 
@@ -61,7 +69,8 @@ export function initOrdineGara(container) {
     // Removed right away, so a drag made while the request is pending sends the right ids.
     row.remove();
     renumber();
-    save(button.dataset.elimina, () => ({}), () => {
+    save(button.dataset.elimina, () => ({}), (data) => {
+      updateTimes(data);
       if (!body.querySelector("tr[data-id]")) window.location.reload();
     });
   });

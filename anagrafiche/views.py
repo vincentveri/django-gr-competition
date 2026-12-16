@@ -17,11 +17,11 @@ from django.views.decorators.debug import sensitive_post_parameters, sensitive_v
 
 from .dropbox_storage import DropboxNonAutorizzato, flusso_oauth, scambia_codice
 from . import ordine_gara
-from .forms import GeneraOrdineGaraForm
+from .forms import GeneraOrdineGaraForm, OrariGaraForm
 from .forms import CodiceDropboxForm, AccountForm, RegistrazioneSocietaForm, AtletaForm, AtletaFormSet, AttrezzoForm, esercizio_formset_class, esercizio_squadra_formset_class, SocietaForm, SquadraForm
 from django.forms import modelformset_factory
 
-from .models import Atleta, Attrezzo, DropboxToken, EsercizioSquadra, OrdineGara, Profilo, Societa, Squadra
+from .models import Atleta, Attrezzo, DropboxToken, EsercizioSquadra, OrarioGara, OrdineGara, Profilo, Societa, Squadra
 
 
 logger = logging.getLogger(__name__)
@@ -435,6 +435,41 @@ def report_squadre(request):
     })
 
 
+def _render_genera_ordine_gara(request, form, form_orari=None):
+    """The ordine-gara page; `form_orari` is a submitted OrariGaraForm to show again with its errors."""
+    elenchi = []
+    for tipo, titolo in [(Attrezzo.TIPO_ATLETA, "Individuali"), (Attrezzo.TIPO_SQUADRA, "Squadre")]:
+        if form_orari is not None and form_orari.prefix == tipo:
+            orari = form_orari
+        else:
+            salvati = OrarioGara.objects.filter(tipo=tipo).values('inizio', 'durata').first()
+            orari = OrariGaraForm(prefix=tipo, initial=salvati)
+        ultima = ordine_gara.elenco(tipo).last()
+        elenchi.append({
+            'tipo': tipo, 'titolo': titolo, 'form': orari,
+            'ultimo_orario': ultima.orario if ultima else "",
+        })
+    return render(request, 'anagrafiche/genera_ordine_gara.html', {'form': form, 'elenchi': elenchi})
+
+
+@require_POST
+@login_required
+def orari_ordine_gara(request, tipo):
+    """Save start time and duration of one list and compute the time of each of its rows."""
+    if not request.user.is_superuser:
+        raise PermissionDenied
+    if tipo not in ordine_gara.TIPI:
+        raise Http404
+    form = OrariGaraForm(request.POST, prefix=tipo)
+    if not form.is_valid():
+        return _render_genera_ordine_gara(request, GeneraOrdineGaraForm(), form)
+    with transaction.atomic():
+        OrarioGara.objects.update_or_create(tipo=tipo, defaults=form.cleaned_data)
+        ordine_gara.ricalcola_orari(tipo)
+    messages.success(request, "Orari salvati.")
+    return redirect('genera_ordine_gara')
+
+
 @login_required
 def genera_ordine_gara(request):
     """Superusers choose categorie, livelli and tipo; the running order is generated from them."""
@@ -446,7 +481,7 @@ def genera_ordine_gara(request):
         ordine_gara.salva(dati['tipo'], dati['categorie'], dati['livelli'], form.righe)
         messages.success(request, "Ordine di gara generato.")
         return redirect('ordine_gara', tipo=dati['tipo'])
-    return render(request, 'anagrafiche/genera_ordine_gara.html', {'form': form})
+    return _render_genera_ordine_gara(request, form)
 
 
 @login_required
@@ -492,7 +527,8 @@ def riordina_ordine_gara(request, tipo):
         for posizione, pk in enumerate(ids, start=1):
             righe[pk].ordine = posizione
         OrdineGara.objects.bulk_update(righe.values(), ['ordine'])
-    return JsonResponse({'ok': True})
+        orari = ordine_gara.ricalcola_orari(tipo)
+    return JsonResponse({'orari': orari})
 
 
 @require_POST
@@ -531,7 +567,8 @@ def elimina_ordine_gara(request, pk):
         for posizione, altra in enumerate(rimaste, start=1):
             altra.ordine = posizione
         OrdineGara.objects.bulk_update(rimaste, ['ordine'])
-    return JsonResponse({'ok': True})
+        orari = ordine_gara.ricalcola_orari(tipo)
+    return JsonResponse({'orari': orari})
 
 
 @require_POST
@@ -540,6 +577,8 @@ def svuota_ordine_gara(request):
     """Delete the whole running order, both individuals and squadre."""
     if not request.user.is_superuser:
         raise PermissionDenied
-    OrdineGara.objects.all().delete()
+    with transaction.atomic():
+        OrdineGara.objects.all().delete()
+        OrarioGara.objects.all().delete()
     messages.success(request, "Ordine di gara eliminato.")
     return redirect('genera_ordine_gara')

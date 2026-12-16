@@ -16,7 +16,7 @@ import re
 from django.db import transaction
 from django.db.models import F, Prefetch, Q
 
-from .models import Atleta, Attrezzo, Esercizio, EsercizioSquadra, OrdineGara, Squadra
+from .models import Atleta, Attrezzo, Esercizio, EsercizioSquadra, OrarioGara, OrdineGara, Squadra
 
 
 ORDINE_ATTREZZI = ["corpo libero", "cerchio", "nastro", "palla", "clavette"]
@@ -109,6 +109,29 @@ def elenco(tipo):
     return OrdineGara.objects.filter(**{f"{campo}__isnull": False})
 
 
+def _secondi(testo):
+    ore, minuti, secondi = map(int, testo.split(":"))
+    return ore * 3600 + minuti * 60 + secondi
+
+
+@transaction.atomic
+def ricalcola_orari(tipo):
+    """Set the orario of every row from its position: inizio, inizio + durata, inizio + 2 durate…
+
+    To be called whenever rows are added, removed or reordered. Does nothing until a start time
+    and a duration have been entered. Returns {row pk: orario}.
+    """
+    impostazioni = OrarioGara.objects.filter(tipo=tipo).first()
+    righe = list(elenco(tipo).select_for_update())
+    if impostazioni:
+        inizio, durata = _secondi(impostazioni.inizio), _secondi(impostazioni.durata)
+        for indice, riga in enumerate(righe):
+            totale = (inizio + indice * durata) % 86400  # wraps after midnight
+            riga.orario = f"{totale // 3600:02}:{totale // 60 % 60:02}:{totale % 60:02}"
+        OrdineGara.objects.bulk_update(righe, ["orario"])
+    return {riga.pk: riga.orario for riga in righe}
+
+
 def sovrascritte(tipo, categorie, livelli, righe):
     """The saved rows that generating `righe` for these categorie and livelli would overwrite.
 
@@ -141,6 +164,7 @@ def salva(tipo, categorie, livelli, righe):
         riga.ordine = posizione
     OrdineGara.objects.bulk_update(restano, ["ordine"])
     OrdineGara.objects.bulk_create(righe)
+    ricalcola_orari(tipo)
 
 
 @transaction.atomic

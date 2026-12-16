@@ -273,6 +273,8 @@ class OrdineGara(models.Model):
         ]
 
     ordine = models.PositiveIntegerField(db_index=True)
+    # Time of the performance as hh:mm:ss, computed from the OrarioGara of the list.
+    orario = models.CharField(max_length=8, blank=True, default="")
     rotazione = models.PositiveSmallIntegerField(default=1)
     # Exactly one of atleta / squadra is set.
     atleta = models.ForeignKey(Atleta, on_delete=models.CASCADE, blank=True, null=True, related_name="ordini_gara")
@@ -282,6 +284,21 @@ class OrdineGara(models.Model):
 
     def __str__(self):
         return f"{self.ordine}. {self.atleta or self.squadra} - {self.attrezzo or 'senza attrezzo'}"
+
+
+class OrarioGara(models.Model):
+    """Start time and duration of each entry, for the running order of one tipo."""
+
+    class Meta:
+        verbose_name = "Orario di gara"
+        verbose_name_plural = "Orari di gara"
+
+    tipo = models.CharField(max_length=10, choices=Attrezzo.TIPO_CHOICES, unique=True)
+    inizio = models.CharField(max_length=8)
+    durata = models.CharField(max_length=8)
+
+    def __str__(self):
+        return f"{self.get_tipo_display()}: {self.inizio} + {self.durata}"
 
 
 class DropboxToken(models.Model):

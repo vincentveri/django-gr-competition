@@ -303,3 +303,24 @@ class GeneraOrdineGaraForm(forms.Form):
                 "le modifiche fatte a mano a queste righe andranno perse.",
             )
         return cleaned
+
+
+class OrariGaraForm(forms.Form):
+    inizio = forms.RegexField(
+        label="Ora di inizio",
+        regex=r"^([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\Z",
+        error_messages={"invalid": "Inserisci un orario nel formato hh:mm:ss, ad esempio 09:00:00."},
+        widget=forms.TextInput(attrs={"class": "input", "placeholder": "09:00:00"}),
+    )
+    durata = forms.RegexField(
+        label="Durata",
+        regex=r"^([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\Z",
+        error_messages={"invalid": "Inserisci una durata nel formato hh:mm:ss, ad esempio 00:01:30."},
+        widget=forms.TextInput(attrs={"class": "input", "placeholder": "00:01:30"}),
+    )
+
+    def clean_durata(self):
+        durata = self.cleaned_data["durata"]
+        if durata == "00:00:00":
+            raise forms.ValidationError("La durata deve essere maggiore di zero.")
+        return durata

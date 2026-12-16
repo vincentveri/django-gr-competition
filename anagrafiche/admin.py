@@ -19,7 +19,7 @@ admin.site.register(EsercizioSquadra)
 
 @admin.register(OrdineGara)
 class OrdineGaraAdmin(admin.ModelAdmin):
-    list_display = ("ordine", "atleta", "squadra", "rotazione", "attrezzo")
+    list_display = ("ordine", "orario", "atleta", "squadra", "rotazione", "attrezzo")
     list_display_links = ("atleta", "squadra")
     list_editable = ("ordine",)
     list_filter = ("attrezzo",)
