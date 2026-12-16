@@ -21,6 +21,7 @@ urlpatterns = [
     path('atleti/<int:pk>/', views.dettaglio_atleta, name='dettaglio_atleta'),
     path('atleti/nuovo/', views.crea_atleta, name='crea_atleta'),
     path('squadre/', views.lista_squadre, name='lista_squadre'),
+    path('squadre/report/', views.report_squadre, name='report_squadre'),
     path('squadre/nuova/', views.crea_squadra, name='crea_squadra'),
     path('squadre/<int:pk>/', views.dettaglio_squadra, name='dettaglio_squadra'),
     path('impostazioni/dropbox/', views.autorizza_dropbox, name='autorizza_dropbox'),

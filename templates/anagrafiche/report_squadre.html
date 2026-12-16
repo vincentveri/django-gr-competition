@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block title %}Report squadre · GR Competition{% endblock %}
+
+{% block content %}
+  <h1 class="mb-4">Report squadre</h1>
+
+  {% for gruppo in livelli %}
+    <h2 class="mb-2 font-semibold">{% if gruppo.livello %}Livello {{ gruppo.livello }}{% else %}Senza livello{% endif %} <span class="text-muted">· {{ gruppo.totale }} squadre</span></h2>
+
+    {% for sotto in gruppo.categorie %}
+      <h3 class="mb-2 text-muted">{% if sotto.categoria %}{{ sotto.categoria }}{% else %}Senza categoria{% endif %} · {{ sotto.oggetti|length }}</h3>
+      <div class="box mb-4 overflow-x-auto p-0">
+        <table class="w-full table-fixed border-collapse text-left">
+          <thead class="border-b border-line bg-background text-muted">
+            <tr>
+              <th class="w-1/4 px-2 py-1 font-medium">Squadra</th>
+              <th class="w-1/4 px-2 py-1 font-medium">Anno</th>
+              <th class="w-1/4 px-2 py-1 font-medium">Società</th>
+              <th class="w-1/4 px-2 py-1 font-medium">Atleti</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for squadra in sotto.oggetti %}
+              <tr class="odd:bg-surface even:bg-background">
+                <td class="px-2 py-1"><a class="text-primary hover:underline" href="{% url 'dettaglio_squadra' squadra.pk %}">{{ squadra.nome }}</a></td>
+                <td class="px-2 py-1">{{ squadra.anno|default_if_none:"" }}</td>
+                <td class="px-2 py-1">{{ squadra.societa|default_if_none:"" }}</td>
+                <td class="px-2 py-1">{% for atleta in squadra.atleti.all %}{{ atleta.cognome }} {{ atleta.nome }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endfor %}
+  {% empty %}
+    <p class="mb-4 text-muted">Nessuna squadra presente.</p>
+  {% endfor %}
+{% endblock %}

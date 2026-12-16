@@ -378,6 +378,29 @@ def autorizza_dropbox(request):
     })
 
 
+def raggruppa_per_livello_categoria(oggetti):
+    """Group objects by livello first, then by categoria; missing values are listed last.
+
+    The order of the objects within each group is preserved.
+    """
+    gruppi = {}
+    for oggetto in oggetti:
+        per_categoria = gruppi.setdefault(oggetto.livello, {})
+        per_categoria.setdefault(oggetto.categoria, []).append(oggetto)
+
+    def chiave(item):
+        return (item[0] is None, item[0].nome.lower() if item[0] else '')
+
+    return [
+        {
+            'livello': livello,
+            'totale': sum(len(o) for o in categorie.values()),
+            'categorie': [{'categoria': c, 'oggetti': o} for c, o in sorted(categorie.items(), key=chiave)],
+        }
+        for livello, categorie in sorted(gruppi.items(), key=chiave)
+    ]
+
+
 @login_required
 def report_atleti(request):
     """Athletes grouped by livello first, then by categoria."""
@@ -385,24 +408,22 @@ def report_atleti(request):
         atleti_visibili(request.user)
         .select_related('societa', 'categoria', 'livello')
         .prefetch_related('squadre')
-        .order_by('livello__nome', 'categoria__nome', 'cognome', 'nome')
+        .order_by('cognome', 'nome')
     )
-    # The queryset is already ordered, so groups are built in order of appearance.
-    # Athletes without livello/categoria end up in their own (unnamed) group, listed last.
-    gruppi = {}
-    for atleta in atleti:
-        per_categoria = gruppi.setdefault(atleta.livello, {})
-        per_categoria.setdefault(atleta.categoria, []).append(atleta)
+    return render(request, 'anagrafiche/report_atleti.html', {
+        'livelli': raggruppa_per_livello_categoria(atleti),
+    })
 
-    def chiave(item):
-        return (item[0] is None, item[0].nome.lower() if item[0] else '')
 
-    livelli = [
-        {
-            'livello': livello,
-            'totale': sum(len(a) for a in categorie.values()),
-            'categorie': [{'categoria': c, 'atleti': a} for c, a in sorted(categorie.items(), key=chiave)],
-        }
-        for livello, categorie in sorted(gruppi.items(), key=chiave)
-    ]
-    return render(request, 'anagrafiche/report_atleti.html', {'livelli': livelli})
+@login_required
+def report_squadre(request):
+    """Squadre grouped by livello first, then by categoria."""
+    squadre = (
+        squadre_visibili(request.user)
+        .select_related('societa', 'categoria', 'livello')
+        .prefetch_related(Prefetch('atleti', queryset=Atleta.objects.order_by('cognome', 'nome')))
+        .order_by('nome')
+    )
+    return render(request, 'anagrafiche/report_squadre.html', {
+        'livelli': raggruppa_per_livello_categoria(squadre),
+    })

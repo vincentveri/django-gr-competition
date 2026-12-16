@@ -74,7 +74,7 @@ def attrezzi_scelta(tipo, esercizio=None):
 class EsercizioForm(forms.ModelForm):
     class Meta:
         model = Esercizio
-        fields = ["attrezzo", "audio"]
+        fields = ("attrezzo", "audio")
         labels = {"attrezzo": "Attrezzo", "audio": "File audio"}
 
     def __init__(self, *args, **kwargs):

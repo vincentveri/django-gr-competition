@@ -9,7 +9,7 @@
     <h2 class="mb-2 font-semibold">{% if gruppo.livello %}Livello {{ gruppo.livello }}{% else %}Senza livello{% endif %} <span class="text-muted">· {{ gruppo.totale }} atleti</span></h2>
 
     {% for sotto in gruppo.categorie %}
-      <h3 class="mb-2 text-muted">{% if sotto.categoria %}{{ sotto.categoria }}{% else %}Senza categoria{% endif %} · {{ sotto.atleti|length }}</h3>
+      <h3 class="mb-2 text-muted">{% if sotto.categoria %}{{ sotto.categoria }}{% else %}Senza categoria{% endif %} · {{ sotto.oggetti|length }}</h3>
       <div class="box mb-4 overflow-x-auto p-0">
         <table class="w-full table-fixed border-collapse text-left">
           <thead class="border-b border-line bg-background text-muted">
@@ -21,7 +21,7 @@
             </tr>
           </thead>
           <tbody>
-            {% for atleta in sotto.atleti %}
+            {% for atleta in sotto.oggetti %}
               <tr class="odd:bg-surface even:bg-background">
                 <td class="px-2 py-1"><a class="text-primary hover:underline" href="{% url 'dettaglio_atleta' atleta.pk %}">{{ atleta.cognome }} {{ atleta.nome }}</a></td>
                 <td class="px-2 py-1">{{ atleta.anno_nascita|default_if_none:"" }}</td>
