@@ -17,8 +17,8 @@
           <tr>
             <th class="w-10 px-2 py-1"><span class="sr-only">Trascina</span></th>
             <th class="px-2 py-1 font-medium">#</th>
-            <th class="px-2 py-1 font-medium">Orario</th>
             <th class="px-2 py-1 font-medium">Pedana prova</th>
+            <th class="px-2 py-1 font-medium">Orario</th>
             <th class="px-2 py-1 font-medium">{% if tipo == "squadra" %}Squadra{% else %}Cognome e nome{% endif %}</th>
             <th class="px-2 py-1 font-medium">Società</th>
             <th class="px-2 py-1 font-medium">Categoria</th>
@@ -34,8 +34,8 @@
             <tr class="border-b border-line bg-surface" data-id="{{ riga.pk }}">
               <td class="drag-handle cursor-grab touch-none px-3 py-1 text-center text-muted select-none" title="Trascina">⠿</td>
               <td class="px-2 py-1 tabular-nums" data-posizione>{{ forloop.counter }}</td>
-              <td class="px-2 py-1 tabular-nums" data-orario>{{ riga.orario }}</td>
               <td class="px-2 py-1 tabular-nums" data-pedana>{{ riga.orario_pedana|time:"H:i:s" }}</td>
+              <td class="px-2 py-1 tabular-nums" data-orario>{{ riga.orario }}</td>
               <td class="px-2 py-1">{% if tipo == "squadra" %}{{ p.nome }}{% else %}{{ p.cognome }} {{ p.nome }}{% endif %}</td>
               <td class="px-2 py-1">{{ p.societa|default_if_none:"" }}</td>
               <td class="px-2 py-1">{{ p.categoria|default_if_none:"" }}</td>
