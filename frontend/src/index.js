@@ -1,4 +1,8 @@
 import "./main.css";
+import { initOrdineGara } from "./ordine-gara";
+
+const ordineGara = document.getElementById("ordine-gara");
+if (ordineGara) initOrdineGara(ordineGara);
 
 const root = document.documentElement;
 

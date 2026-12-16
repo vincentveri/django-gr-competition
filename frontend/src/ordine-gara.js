@@ -1,0 +1,71 @@
+import Sortable from "sortablejs";
+
+// Running order page: drag & drop rows and change the apparatus, saving each change immediately.
+export function initOrdineGara(container) {
+  const body = container.querySelector("tbody");
+  const status = document.getElementById("ordine-stato");
+
+  // Requests run one at a time, so they reach the server in the order the user made them.
+  let queue = Promise.resolve();
+  let failed = false;
+
+  function show(text, color) {
+    status.textContent = text;
+    status.className = `mb-2 min-h-5 ${color}`;
+  }
+
+  function save(url, payload, onSuccess = () => {}) {
+    queue = queue.then(async () => {
+      if (failed) return;
+      show("Salvataggio…", "text-muted");
+      try {
+        const response = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRFToken": container.dataset.csrf },
+          body: JSON.stringify(payload()),
+        });
+        const data = await response.json().catch(() => null);
+        if (!response.ok || !data) throw new Error(data?.errore || "");
+        onSuccess(data);
+        show("Salvato.", "text-success");
+      } catch (error) {
+        // What is on screen may no longer match the database: stop until the page is reloaded.
+        failed = true;
+        sortable.option("disabled", true);
+        container.querySelectorAll("select").forEach((s) => (s.disabled = true));
+        show(`Salvataggio non riuscito. ${error.message} Ricarica la pagina.`, "text-danger");
+      }
+    });
+  }
+
+  const sortable = Sortable.create(body, {
+    handle: ".drag-handle",
+    animation: 150,
+    onEnd(event) {
+      if (event.oldIndex === event.newIndex) return;
+      const rows = [...body.querySelectorAll("tr[data-id]")];
+      rows.forEach((row, i) => (row.querySelector("[data-posizione]").textContent = i + 1));
+      const ids = rows.map((row) => Number(row.dataset.id));
+      save(container.dataset.urlRiordina, () => ({ ids }));
+    },
+  });
+
+  body.addEventListener("change", (event) => {
+    const select = event.target.closest("select[data-url]");
+    if (!select) return;
+    const attrezzo = Number(select.value);
+    save(select.dataset.url, () => ({ attrezzo }), (data) => {
+      // A change can swap the apparatus with another row of the same athlete or squadra.
+      data.righe.forEach((riga) => {
+        const other = body.querySelector(`tr[data-id="${riga.id}"] select`);
+        if (!other) return;
+        if (riga.attrezzo === null) {
+          if (!other.querySelector('option[value=""]')) other.prepend(new Option("-- Seleziona", ""));
+          other.value = "";
+        } else {
+          other.value = String(riga.attrezzo);
+        }
+      });
+    });
+  });
+}

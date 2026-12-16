@@ -555,3 +555,164 @@ class DropboxTokenTests(TestCase):
         with self.assertRaises(DropboxNonAutorizzato):
             crea_client(10)
         self.assertEqual(DatabaseTokenDropboxStorage().url("a.mp3"), "")
+
+
+class OrdineGaraTests(TestCase):
+    def setUp(self):
+        from .models import Categoria, Livello, OrdineGara
+
+        self.OrdineGara = OrdineGara
+        self.allieve = Categoria.objects.create(nome="Allieve")
+        self.junior = Categoria.objects.create(nome="Junior")
+        self.base = Livello.objects.create(nome="Base")
+        self.oro = Livello.objects.create(nome="Oro")
+        self.att = {
+            n: Attrezzo.objects.create(nome=n)
+            for n in ["Clavette", "Palla", "Nastro", "Cerchio", "Corpo libero", "Fune"]
+        }
+        admin = get_user_model().objects.create_superuser("admin", "admin@example.com", "x")
+        self.client.force_login(admin)
+
+    def atleta(self, cognome, attrezzi, categoria=None, livello=None):
+        atleta = Atleta.objects.create(
+            nome="A", cognome=cognome, categoria=categoria or self.allieve, livello=livello or self.base,
+        )
+        for nome in attrezzi:
+            Esercizio.objects.create(atleta=atleta, attrezzo=self.att[nome])
+        return atleta
+
+    def genera(self, categorie=None, livelli=None, tipo="atleta", **extra):
+        return self.client.post(reverse("genera_ordine_gara"), {
+            "tipo": tipo,
+            "categorie": [c.pk for c in categorie or [self.allieve]],
+            "livelli": [l.pk for l in livelli or [self.base]],
+            **extra,
+        })
+
+    def elenco(self):
+        return [
+            (r.atleta.cognome, r.rotazione, r.attrezzo.nome if r.attrezzo else None)
+            for r in self.OrdineGara.objects.filter(atleta__isnull=False)
+        ]
+
+    def test_first_rotation_follows_apparatus_order(self):
+        for cognome, nome in [("A", "Clavette"), ("B", "Palla"), ("C", "Nastro"),
+                              ("D", "Cerchio"), ("E", "Corpo libero"), ("F", "Fune")]:
+            self.atleta(cognome, [nome])
+        self.assertRedirects(self.genera(), reverse("ordine_gara", args=["atleta"]))
+        self.assertEqual([r[0] for r in self.elenco()], ["E", "D", "C", "B", "A", "F"])
+
+    def test_second_rotation_keeps_order_of_first(self):
+        self.atleta("Bianchi", ["Nastro", "Cerchio"])
+        self.atleta("Rossi", ["Palla", "Corpo libero"])
+        self.atleta("Verdi", ["Palla"])
+        self.genera()
+        self.assertEqual(self.elenco(), [
+            ("Rossi", 1, "Corpo libero"), ("Bianchi", 1, "Cerchio"), ("Verdi", 1, "Palla"),
+            ("Rossi", 2, "Palla"), ("Bianchi", 2, "Nastro"),
+        ])
+
+    def test_grouped_by_category(self):
+        self.atleta("Rossi", ["Palla", "Clavette"], categoria=self.junior)
+        self.atleta("Verdi", ["Cerchio", "Nastro"])
+        self.genera(categorie=[self.junior, self.allieve])
+        self.assertEqual([r[0] for r in self.elenco()], ["Verdi", "Verdi", "Rossi", "Rossi"])
+
+    def test_filters_by_category_and_level(self):
+        self.atleta("Dentro", ["Palla"])
+        self.atleta("AltroLivello", ["Palla"], livello=self.oro)
+        self.atleta("AltraCategoria", ["Palla"], categoria=self.junior)
+        self.genera()
+        self.assertEqual([r[0] for r in self.elenco()], ["Dentro"])
+        self.genera(categorie=[self.allieve, self.junior], livelli=[self.base, self.oro], sostituisci="on")
+        self.assertEqual(len(self.elenco()), 3)
+
+    def test_athlete_without_exercises_is_last(self):
+        self.atleta("Aaa", [])
+        self.atleta("Zzz", ["Clavette"])
+        self.genera()
+        self.assertEqual(self.elenco(), [("Zzz", 1, "Clavette"), ("Aaa", 1, None)])
+
+    def test_replacing_requires_confirmation(self):
+        self.atleta("Rossi", ["Palla"])
+        self.genera()
+        pk = self.OrdineGara.objects.get().pk
+        self.assertContains(self.genera(), "Conferma per sostituirlo")
+        self.assertEqual(self.OrdineGara.objects.get().pk, pk)
+        self.assertRedirects(self.genera(sostituisci="on"), reverse("ordine_gara", args=["atleta"]))
+        self.assertNotEqual(self.OrdineGara.objects.get().pk, pk)
+
+    def test_no_results_keeps_existing_list(self):
+        self.atleta("Rossi", ["Palla"])
+        self.genera()
+        r = self.genera(categorie=[self.junior], sostituisci="on")
+        self.assertContains(r, "Nessun risultato")
+        self.assertEqual(len(self.elenco()), 1)
+
+    def test_squadre_are_separate_from_individuals(self):
+        self.atleta("Rossi", ["Palla"])
+        self.genera()
+        squadra = Squadra.objects.create(nome="Stelle", categoria=self.allieve, livello=self.base)
+        fune = Attrezzo.objects.create(nome="Fune", tipo=Attrezzo.TIPO_SQUADRA)
+        EsercizioSquadra.objects.create(squadra=squadra, attrezzo=fune)
+        self.assertRedirects(self.genera(tipo="squadra"), reverse("ordine_gara", args=["squadra"]))
+        riga = self.OrdineGara.objects.get(squadra__isnull=False)
+        self.assertEqual((riga.squadra, riga.atleta, riga.attrezzo), (squadra, None, fune))
+        self.assertEqual(len(self.elenco()), 1)
+        self.assertContains(self.client.get(reverse("ordine_gara", args=["squadra"])), "Stelle")
+
+    def riordina(self, ids):
+        return self.client.post(
+            reverse("riordina_ordine_gara", args=["atleta"]), {"ids": ids}, content_type="application/json",
+        )
+
+    def test_reorder(self):
+        for nome in ["A", "B", "C"]:
+            self.atleta(nome, ["Palla"])
+        self.genera()
+        a, b, c = self.OrdineGara.objects.values_list("pk", flat=True)
+        self.assertEqual(self.riordina([c, a, b]).status_code, 200)
+        self.assertEqual([r[0] for r in self.elenco()], ["C", "A", "B"])
+
+    def test_reorder_rejects_stale_or_duplicated_ids(self):
+        for nome in ["A", "B"]:
+            self.atleta(nome, ["Palla"])
+        self.genera()
+        a, b = self.OrdineGara.objects.values_list("pk", flat=True)
+        for ids in ([a], [a, a], [a, b, b], [a, b, 9999]):
+            self.assertEqual(self.riordina(ids).status_code, 409)
+
+    def cambia(self, riga, nome):
+        return self.client.post(
+            reverse("attrezzo_ordine_gara", args=[riga.pk]), {"attrezzo": self.att[nome].pk},
+            content_type="application/json",
+        )
+
+    def test_change_apparatus(self):
+        self.atleta("Rossi", ["Palla"])
+        self.genera()
+        self.assertEqual(self.cambia(self.OrdineGara.objects.get(), "Nastro").status_code, 200)
+        self.assertEqual(self.elenco(), [("Rossi", 1, "Nastro")])
+
+    def test_change_to_apparatus_of_other_rotation_swaps(self):
+        self.atleta("Rossi", ["Cerchio", "Palla"])
+        self.genera()
+        r = self.cambia(self.OrdineGara.objects.get(rotazione=1), "Palla")
+        self.assertEqual(len(r.json()["righe"]), 2)
+        self.assertEqual(self.elenco(), [("Rossi", 1, "Palla"), ("Rossi", 2, "Cerchio")])
+
+    def test_apparatus_of_wrong_type_rejected(self):
+        self.atleta("Rossi", ["Palla"])
+        self.genera()
+        self.att["squadra"] = Attrezzo.objects.create(nome="Funi", tipo=Attrezzo.TIPO_SQUADRA)
+        self.assertEqual(self.cambia(self.OrdineGara.objects.get(), "squadra").status_code, 400)
+
+    def test_superuser_only(self):
+        self.atleta("Rossi", ["Palla"])
+        self.genera()
+        riga = self.OrdineGara.objects.get()
+        login_con_societa(self.client)
+        self.assertEqual(self.client.get(reverse("genera_ordine_gara")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("ordine_gara", args=["atleta"])).status_code, 403)
+        self.assertEqual(self.riordina([riga.pk]).status_code, 403)
+        self.assertEqual(self.cambia(riga, "Nastro").status_code, 403)

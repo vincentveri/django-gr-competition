@@ -5,7 +5,7 @@ const CssMinimizerPlugin = require("css-minimizer-webpack-plugin");
 module.exports = {
   entry: { main: "./frontend/src/index.js" },
   output: {
-    path: path.resolve(__dirname, "static/dist"),
+    path: path.resolve(__dirname, "core/static/core"),
     filename: "[name].js",
     clean: true,
   },

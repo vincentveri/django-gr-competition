@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+
+{% block title %}Ordine di gara · GR Competition{% endblock %}
+
+{% block content %}
+  <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <h1>Ordine di gara · {% if tipo == "squadra" %}Squadre{% else %}Individuali{% endif %}</h1>
+    <a class="btn" href="{% url 'genera_ordine_gara' %}">Genera di nuovo</a>
+  </div>
+
+  {% if voci %}
+    <p class="mb-2 text-muted">Trascina le righe per riordinarle. Le modifiche vengono salvate automaticamente.</p>
+    <p id="ordine-stato" class="mb-2 min-h-5" role="status"></p>
+    <div class="box overflow-x-auto p-0" id="ordine-gara" data-url-riordina="{% url 'riordina_ordine_gara' tipo %}" data-csrf="{{ csrf_token }}">
+      <table class="w-full border-collapse text-left">
+        <thead class="border-b border-line bg-background text-muted">
+          <tr>
+            <th class="w-10 px-2 py-1"><span class="sr-only">Trascina</span></th>
+            <th class="px-2 py-1 font-medium">#</th>
+            <th class="px-2 py-1 font-medium">{% if tipo == "squadra" %}Squadra{% else %}Cognome e nome{% endif %}</th>
+            <th class="px-2 py-1 font-medium">Società</th>
+            <th class="px-2 py-1 font-medium">Categoria</th>
+            <th class="px-2 py-1 font-medium">Livello</th>
+            <th class="px-2 py-1 font-medium">Rotazione</th>
+            <th class="px-2 py-1 font-medium">Attrezzo</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for voce in voci %}
+            {% with p=voce.partecipante riga=voce.riga %}
+            <tr class="border-b border-line bg-surface" data-id="{{ riga.pk }}">
+              <td class="drag-handle cursor-grab touch-none px-3 py-1 text-center text-muted select-none" title="Trascina">⠿</td>
+              <td class="px-2 py-1 tabular-nums" data-posizione>{{ forloop.counter }}</td>
+              <td class="px-2 py-1">{% if tipo == "squadra" %}{{ p.nome }}{% else %}{{ p.cognome }} {{ p.nome }}{% endif %}</td>
+              <td class="px-2 py-1">{{ p.societa|default_if_none:"" }}</td>
+              <td class="px-2 py-1">{{ p.categoria|default_if_none:"" }}</td>
+              <td class="px-2 py-1">{{ p.livello|default_if_none:"" }}</td>
+              <td class="px-2 py-1">{{ riga.rotazione }}</td>
+              <td class="min-w-40 px-2 py-1">
+                <select class="input" aria-label="Attrezzo" data-url="{% url 'attrezzo_ordine_gara' riga.pk %}">
+                  {% if not riga.attrezzo_id %}<option value="" selected disabled>-- Seleziona</option>{% endif %}
+                  {% for attrezzo in voce.scelte %}
+                    <option value="{{ attrezzo.pk }}"{% if attrezzo.pk == riga.attrezzo_id %} selected{% endif %}>{{ attrezzo }}</option>
+                  {% endfor %}
+                </select>
+              </td>
+            </tr>
+            {% endwith %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="text-muted">Nessun ordine di gara generato.</p>
+  {% endif %}
+{% endblock %}

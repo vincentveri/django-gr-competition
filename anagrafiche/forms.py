@@ -4,7 +4,8 @@ from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 from django.db.models import Q
 from django.forms import BaseInlineFormSet, BaseModelFormSet, inlineformset_factory, modelformset_factory
 
-from .models import Atleta, Attrezzo, Esercizio, EsercizioSquadra, Societa, Squadra
+from .models import Atleta, Attrezzo, Categoria, Esercizio, EsercizioSquadra, Livello, Societa, Squadra
+from .ordine_gara import elenco
 
 
 EMPTY_LABEL = "-- Seleziona"
@@ -262,3 +263,36 @@ class CodiceDropboxForm(forms.Form):
         max_length=512,
         widget=forms.TextInput(attrs={"class": "input", "autocomplete": "off"}),
     )
+
+
+class GeneraOrdineGaraForm(forms.Form):
+    tipo = forms.ChoiceField(
+        label="Genera per",
+        choices=[(Attrezzo.TIPO_ATLETA, "Individuali"), (Attrezzo.TIPO_SQUADRA, "Squadre")],
+        initial=Attrezzo.TIPO_ATLETA,
+        widget=forms.RadioSelect,
+    )
+    categorie = forms.ModelMultipleChoiceField(
+        label="Categorie",
+        queryset=Categoria.objects.order_by("nome"),
+        widget=forms.CheckboxSelectMultiple,
+        error_messages={"required": "Seleziona almeno una categoria."},
+    )
+    livelli = forms.ModelMultipleChoiceField(
+        label="Livelli",
+        queryset=Livello.objects.order_by("nome"),
+        widget=forms.CheckboxSelectMultiple,
+        error_messages={"required": "Seleziona almeno un livello."},
+    )
+    sostituisci = forms.BooleanField(label="Sostituisci l'elenco esistente", required=False)
+
+    def clean(self):
+        cleaned = super().clean()
+        tipo = cleaned.get("tipo")
+        if tipo and not cleaned.get("sostituisci") and elenco(tipo).exists():
+            self.add_error(
+                "sostituisci",
+                "Esiste già un ordine di gara di questo tipo. Conferma per sostituirlo: "
+                "le modifiche fatte a mano andranno perse.",
+            )
+        return cleaned

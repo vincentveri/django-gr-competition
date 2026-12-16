@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+
+{% block title %}Ordine di gara · GR Competition{% endblock %}
+
+{% block content %}
+  <h1 class="mb-4">Ordine di gara</h1>
+
+  <p class="mb-4 flex gap-4">
+    <a class="text-primary hover:underline" href="{% url 'ordine_gara' 'atleta' %}">Vedi ordine individuali</a>
+    <a class="text-primary hover:underline" href="{% url 'ordine_gara' 'squadra' %}">Vedi ordine squadre</a>
+  </p>
+
+  <form method="post" class="box max-w-2xl space-y-5">
+    {% csrf_token %}
+    {% for error in form.non_field_errors %}
+      <p class="text-danger" role="alert">{{ error }}</p>
+    {% endfor %}
+
+    {% for field in form %}
+      {% if field.name != "sostituisci" %}
+        <fieldset>
+          <legend class="label">{{ field.label }}</legend>
+          <div class="flex flex-wrap gap-2">
+            {% for choice in field %}
+              <label class="flex cursor-pointer items-center gap-2 rounded-md border border-line px-3 py-2 has-checked:border-primary has-checked:text-primary">
+                {{ choice.tag }} {{ choice.choice_label }}
+              </label>
+            {% empty %}
+              <span class="text-muted">Nessuna opzione disponibile.</span>
+            {% endfor %}
+          </div>
+          {% for error in field.errors %}<p class="mt-1 text-danger" role="alert">{{ error }}</p>{% endfor %}
+        </fieldset>
+      {% endif %}
+    {% endfor %}
+
+    {% if form.sostituisci.errors or form.sostituisci.value %}
+      <div>
+        <label class="flex items-center gap-2">{{ form.sostituisci }} {{ form.sostituisci.label }}</label>
+        {% for error in form.sostituisci.errors %}<p class="mt-1 text-warning" role="alert">{{ error }}</p>{% endfor %}
+      </div>
+    {% endif %}
+
+    <button type="submit" class="btn">Genera ordine di gara</button>
+  </form>
+{% endblock %}

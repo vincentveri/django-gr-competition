@@ -1,3 +1,4 @@
+import json
 import logging
 
 from django.contrib import messages
@@ -7,15 +8,20 @@ from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import Prefetch
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_POST
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 
 from .dropbox_storage import DropboxNonAutorizzato, flusso_oauth, scambia_codice
+from . import ordine_gara
+from .forms import GeneraOrdineGaraForm
 from .forms import CodiceDropboxForm, AccountForm, RegistrazioneSocietaForm, AtletaForm, AtletaFormSet, AttrezzoForm, esercizio_formset_class, esercizio_squadra_formset_class, SocietaForm, SquadraForm
 from django.forms import modelformset_factory
 
-from .models import Atleta, Attrezzo, DropboxToken, EsercizioSquadra, Profilo, Societa, Squadra
+from .models import Atleta, Attrezzo, DropboxToken, EsercizioSquadra, OrdineGara, Profilo, Societa, Squadra
 
 
 logger = logging.getLogger(__name__)
@@ -427,3 +433,83 @@ def report_squadre(request):
     return render(request, 'anagrafiche/report_squadre.html', {
         'livelli': raggruppa_per_livello_categoria(squadre),
     })
+
+
+@login_required
+def genera_ordine_gara(request):
+    """Superusers choose categorie, livelli and tipo; the running order is generated from them."""
+    if not request.user.is_superuser:
+        raise PermissionDenied
+    form = GeneraOrdineGaraForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        tipo = form.cleaned_data['tipo']
+        righe = ordine_gara.calcola(tipo, form.cleaned_data['categorie'], form.cleaned_data['livelli'])
+        if righe:
+            ordine_gara.sostituisci(tipo, righe)
+            messages.success(request, "Ordine di gara generato.")
+            return redirect('ordine_gara', tipo=tipo)
+        form.add_error(None, "Nessun risultato per le categorie e i livelli selezionati.")
+    return render(request, 'anagrafiche/genera_ordine_gara.html', {'form': form})
+
+
+@login_required
+def modifica_ordine_gara(request, tipo):
+    """The generated running order, where rows can be reordered and their apparatus changed."""
+    if not request.user.is_superuser:
+        raise PermissionDenied
+    if tipo not in ordine_gara.TIPI:
+        raise Http404
+    righe = ordine_gara.elenco(tipo).select_related(
+        'attrezzo',
+        'atleta__societa', 'atleta__categoria', 'atleta__livello',
+        'squadra__societa', 'squadra__categoria', 'squadra__livello',
+    )
+    attrezzi = sorted(
+        Attrezzo.objects.filter(tipo=tipo, is_active=True), key=ordine_gara.chiave_attrezzo,
+    )
+    voci = []
+    for riga in righe:
+        scelte = list(attrezzi)
+        if riga.attrezzo and riga.attrezzo not in scelte:  # deactivated after being assigned
+            scelte.append(riga.attrezzo)
+        voci.append({'riga': riga, 'partecipante': riga.atleta or riga.squadra, 'scelte': scelte})
+    return render(request, 'anagrafiche/ordine_gara.html', {'tipo': tipo, 'voci': voci})
+
+
+@require_POST
+@login_required
+def riordina_ordine_gara(request, tipo):
+    if not request.user.is_superuser:
+        raise PermissionDenied
+    if tipo not in ordine_gara.TIPI:
+        raise Http404
+    try:
+        ids = [int(pk) for pk in json.loads(request.body)['ids']]
+    except (ValueError, TypeError, KeyError):
+        return JsonResponse({'errore': "Richiesta non valida."}, status=400)
+    with transaction.atomic():
+        righe = {r.pk: r for r in ordine_gara.elenco(tipo).select_for_update()}
+        if len(ids) != len(righe) or set(ids) != righe.keys():
+            return JsonResponse({'errore': "L'elenco è cambiato: ricarica la pagina."}, status=409)
+        for posizione, pk in enumerate(ids, start=1):
+            righe[pk].ordine = posizione
+        OrdineGara.objects.bulk_update(righe.values(), ['ordine'])
+    return JsonResponse({'ok': True})
+
+
+@require_POST
+@login_required
+def attrezzo_ordine_gara(request, pk):
+    if not request.user.is_superuser:
+        raise PermissionDenied
+    riga = get_object_or_404(OrdineGara, pk=pk)
+    tipo = Attrezzo.TIPO_ATLETA if riga.atleta_id else Attrezzo.TIPO_SQUADRA
+    try:
+        attrezzo_id = int(json.loads(request.body)['attrezzo'])
+    except (ValueError, TypeError, KeyError):
+        return JsonResponse({'errore': "Richiesta non valida."}, status=400)
+    attrezzo = Attrezzo.objects.filter(pk=attrezzo_id, tipo=tipo, is_active=True).first()
+    if attrezzo is None:
+        return JsonResponse({'errore': "Attrezzo non valido."}, status=400)
+    modificate = ordine_gara.cambia_attrezzo(riga, attrezzo)
+    return JsonResponse({'righe': [{'id': r.pk, 'attrezzo': r.attrezzo_id} for r in modificate]})

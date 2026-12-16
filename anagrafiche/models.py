@@ -253,6 +253,37 @@ class EsercizioSquadra(AudioConNomeOriginale):
         return f"{self.squadra} - {self.attrezzo}"
 
 
+class OrdineGara(models.Model):
+    """Entry of the public running order: which athlete or squadra performs with which apparatus, and when."""
+
+    class Meta:
+        verbose_name = "Ordine di gara"
+        verbose_name_plural = "Ordini di gara"
+        ordering = ["ordine", "pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["atleta", "attrezzo"], name="ordine_gara_unico_atleta_attrezzo"),
+            models.UniqueConstraint(fields=["squadra", "attrezzo"], name="ordine_gara_unico_squadra_attrezzo"),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(atleta__isnull=False, squadra__isnull=True)
+                    | models.Q(atleta__isnull=True, squadra__isnull=False)
+                ),
+                name="ordine_gara_atleta_o_squadra",
+            ),
+        ]
+
+    ordine = models.PositiveIntegerField(db_index=True)
+    rotazione = models.PositiveSmallIntegerField(default=1)
+    # Exactly one of atleta / squadra is set.
+    atleta = models.ForeignKey(Atleta, on_delete=models.CASCADE, blank=True, null=True, related_name="ordini_gara")
+    squadra = models.ForeignKey(Squadra, on_delete=models.CASCADE, blank=True, null=True, related_name="ordini_gara")
+    # Empty when the athlete or squadra has no exercise defined yet.
+    attrezzo = models.ForeignKey(Attrezzo, on_delete=models.CASCADE, blank=True, null=True, related_name="ordini_gara")
+
+    def __str__(self):
+        return f"{self.ordine}. {self.atleta or self.squadra} - {self.attrezzo or 'senza attrezzo'}"
+
+
 class DropboxToken(models.Model):
     """The Dropbox credentials of the application (a single row)."""
 
