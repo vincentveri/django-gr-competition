@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+
+{% block title %}Ordine Gara · GR Competition{% endblock %}
+
+{% block content %}
+  <h1 class="mb-4">Ordine Gara</h1>
+
+  {% if voci %}
+    <div class="box overflow-x-auto p-0">
+      <table class="w-full border-collapse text-left">
+        <thead class="border-b border-line bg-background text-muted">
+          <tr>
+            <th class="px-2 py-1 font-medium">#</th>
+            <th class="px-2 py-1 font-medium">Pedana prova</th>
+            <th class="px-2 py-1 font-medium">Orario gara</th>
+            <th class="px-2 py-1 font-medium">Attrezzo</th>
+            <th class="px-2 py-1 font-medium">Atleta / Squadra</th>
+            <th class="px-2 py-1 font-medium">Società</th>
+            <th class="px-2 py-1 font-medium">Categoria</th>
+            <th class="px-2 py-1 font-medium">Livello</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for voce in voci %}
+            {% with p=voce.partecipante riga=voce.riga %}
+            <tr class="border-b border-line align-top odd:bg-surface even:bg-background">
+              <td class="px-2 py-1 tabular-nums">{{ forloop.counter }}</td>
+              <td class="px-2 py-1 tabular-nums">{{ riga.orario_pedana|time:"H:i:s" }}</td>
+              <td class="px-2 py-1 tabular-nums">{{ riga.orario }}</td>
+              <td class="px-2 py-1">{{ riga.attrezzo|default_if_none:"" }}</td>
+              <td class="px-2 py-1">
+                {% if riga.squadra_id %}
+                  <div class="font-medium">{{ p.nome }}</div>
+                  <ul class="text-muted">
+                    {% for atleta in p.atleti.all %}<li>{{ atleta.nome }} {{ atleta.cognome }}</li>{% endfor %}
+                  </ul>
+                {% else %}
+                  {{ p.nome }} {{ p.cognome }}
+                {% endif %}
+              </td>
+              <td class="px-2 py-1">{{ p.societa|default_if_none:"" }}</td>
+              <td class="px-2 py-1">{{ p.categoria|default_if_none:"" }}</td>
+              <td class="px-2 py-1">{{ p.livello|default_if_none:"" }}</td>
+            </tr>
+            {% endwith %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="text-muted">L'ordine di gara non è ancora disponibile.</p>
+  {% endif %}
+{% endblock %}

@@ -963,3 +963,31 @@ class OrdineGaraTests(TestCase):
         self.assertEqual(self.cambia(riga, "Nastro").status_code, 403)
         self.assertEqual(self.elimina(riga).status_code, 403)
         self.assertTrue(self.OrdineGara.objects.filter(pk=riga.pk).exists())
+
+
+class ElencoOrdineGaraTests(TestCase):
+    def setUp(self):
+        from .models import OrdineGara
+
+        self.OrdineGara = OrdineGara
+        self.url = reverse("elenco_ordine_gara")
+
+    def test_requires_login(self):
+        r = self.client.get(self.url)
+        self.assertEqual(r.status_code, 302)
+        self.assertIn(reverse("login"), r["Location"])
+
+    def test_individuals_and_squadre_together_by_time(self):
+        login_con_societa(self.client)  # a regular user
+        altra = Societa.objects.create(nome="Altra", codice_fiscale="ALTRA", email="altra@example.com")
+        rossi = Atleta.objects.create(nome="Anna", cognome="Rossi", societa=altra)
+        verdi = Atleta.objects.create(nome="Bea", cognome="Verdi")
+        squadra = Squadra.objects.create(nome="Stelle", societa=altra)
+        squadra.atleti.add(rossi, verdi)
+        senza = self.OrdineGara.objects.create(ordine=1, atleta=verdi)
+        tardi = self.OrdineGara.objects.create(ordine=2, atleta=rossi, orario="10:00:00")
+        presto = self.OrdineGara.objects.create(ordine=9, squadra=squadra, orario="09:00:00")
+        r = self.client.get(self.url)
+        self.assertEqual([v["riga"] for v in r.context["voci"]], [presto, tardi, senza])
+        for testo in ["Stelle", "Anna Rossi", "Bea Verdi", "Altra", "Ordine Gara"]:
+            self.assertContains(r, testo)
