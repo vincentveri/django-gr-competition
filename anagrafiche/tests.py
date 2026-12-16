@@ -633,6 +633,13 @@ class OrdineGaraTests(TestCase):
         self.genera()
         self.assertEqual(self.elenco(), [("Zzz", 1, "Clavette"), ("Aaa", 1, None)])
 
+    def test_team_members_without_apparatus_are_excluded(self):
+        squadra = Squadra.objects.create(nome="Stelle")
+        squadra.atleti.add(self.atleta("SoloSquadra", []), self.atleta("Entrambi", ["Palla"]))
+        self.atleta("SenzaNulla", [])
+        self.genera()
+        self.assertEqual(self.elenco(), [("Entrambi", 1, "Palla"), ("SenzaNulla", 1, None)])
+
     def test_replacing_requires_confirmation(self):
         self.atleta("Rossi", ["Palla"])
         self.genera()

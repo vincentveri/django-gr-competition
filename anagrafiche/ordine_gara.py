@@ -5,6 +5,9 @@ Athletes (or squadre) are grouped by categoria. Within a categoria:
   the second in rotation 2, and so on;
 - rotation 1 is sorted by apparatus, following ORDINE_ATTREZZI;
 - the following rotations keep the order of rotation 1, skipping who has no further apparatus.
+
+Athletes with no apparatus are listed with an empty one, unless they belong to a squadra:
+those only compete with their team and are left out.
 """
 from django.db import transaction
 from django.db.models import Prefetch
@@ -46,10 +49,15 @@ def calcola(tipo, categorie, livelli):
         .order_by(*ordinamento)
     )
 
+    if tipo == Attrezzo.TIPO_ATLETA:
+        partecipanti = partecipanti.prefetch_related("squadre")
+
     gruppi = {}
     for partecipante in partecipanti:
         attrezzi = sorted((e.attrezzo for e in partecipante.esercizi.all()), key=chiave_attrezzo)
-        # Who has no exercise still gets a row, so they are not silently left out.
+        if not attrezzi and tipo == Attrezzo.TIPO_ATLETA and partecipante.squadre.all():
+            continue
+        # Anyone else with no exercise still gets a row, so they are not silently left out.
         gruppi.setdefault(partecipante.categoria, []).append((partecipante, attrezzi or [None]))
 
     righe = []
