@@ -817,9 +817,9 @@ class OrdineGaraTests(TestCase):
         self.assertFalse(self.OrdineGara.objects.exists())
         self.assertTrue(Squadra.objects.filter(pk=squadra.pk).exists())
 
-    def imposta_orari(self, inizio="09:00:00", durata="00:01:30", tipo="atleta", stop=""):
+    def imposta_orari(self, inizio="09:00:00", durata="00:01:30", tipo="atleta", stop="", riga_inizio=""):
         return self.client.post(reverse("orari_ordine_gara", args=[tipo]), {
-            f"{tipo}-inizio": inizio, f"{tipo}-durata": durata, f"{tipo}-stop": stop,
+            f"{tipo}-inizio": inizio, f"{tipo}-durata": durata, f"{tipo}-stop": stop, f"{tipo}-riga_inizio": riga_inizio,
         })
 
     def orari(self):
@@ -868,6 +868,17 @@ class OrdineGaraTests(TestCase):
         self.imposta_orari()
         self.assertEqual(self.orari()[2], ("B", "09:03:00"))
         self.assertEqual(self.imposta_orari(stop="0").status_code, 200)
+
+    def test_start_row(self):
+        for nome in ["A", "B", "C", "D"]:
+            self.atleta(nome, ["Palla"])
+        self.genera()
+        self.imposta_orari(riga_inizio="2", stop="3")
+        self.assertEqual(self.orari(), [("A", ""), ("B", "09:00:00"), ("C", "09:01:30"), ("D", "")])
+        self.imposta_orari(riga_inizio="3")
+        self.assertEqual(self.orari(), [("A", ""), ("B", ""), ("C", "09:00:00"), ("D", "09:01:30")])
+        r = self.imposta_orari(riga_inizio="3", stop="2")
+        self.assertContains(r, "Lo stop non può essere precedente")
 
     def test_reset_times_of_one_list_only(self):
         from .models import OrarioGara

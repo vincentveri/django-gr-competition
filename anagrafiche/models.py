@@ -296,7 +296,9 @@ class OrarioGara(models.Model):
     tipo = models.CharField(max_length=10, choices=Attrezzo.TIPO_CHOICES, unique=True)
     inizio = models.CharField(max_length=8)
     durata = models.CharField(max_length=8)
-    # Only the first `stop` rows get a time; empty means all of them.
+    # Only the rows from `riga_inizio` to `stop` (1-based, inclusive) get a time;
+    # empty means from the first row and up to the last one.
+    riga_inizio = models.PositiveIntegerField(blank=True, null=True)
     stop = models.PositiveIntegerField(blank=True, null=True)
 
     def __str__(self):

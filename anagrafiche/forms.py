@@ -319,14 +319,29 @@ class OrariGaraForm(forms.Form):
         widget=forms.TextInput(attrs={"class": "input", "placeholder": "00:01:30"}),
     )
 
+    riga_inizio = forms.IntegerField(
+        label="Riga di inizio",
+        required=False,
+        min_value=1,
+        max_value=100000,
+        help_text="Numero della prima riga a cui assegnare l'orario. Lascia vuoto per partire dalla prima.",
+        widget=forms.NumberInput(attrs={"class": "input"}),
+    )
     stop = forms.IntegerField(
         label="Stop contatore",
         required=False,
         min_value=1,
         max_value=100000,
-        help_text="Numero di righe a cui assegnare l'orario. Lascia vuoto per tutte.",
+        help_text="Numero dell'ultima riga a cui assegnare l'orario. Lascia vuoto per arrivare fino in fondo.",
         widget=forms.NumberInput(attrs={"class": "input"}),
     )
+
+    def clean(self):
+        cleaned = super().clean()
+        prima, ultima = cleaned.get("riga_inizio"), cleaned.get("stop")
+        if prima and ultima and ultima < prima:
+            self.add_error("stop", "Lo stop non può essere precedente alla riga di inizio.")
+        return cleaned
 
     def clean_durata(self):
         durata = self.cleaned_data["durata"]
