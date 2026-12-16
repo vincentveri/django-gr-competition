@@ -442,13 +442,10 @@ def genera_ordine_gara(request):
         raise PermissionDenied
     form = GeneraOrdineGaraForm(request.POST or None)
     if request.method == 'POST' and form.is_valid():
-        tipo = form.cleaned_data['tipo']
-        righe = ordine_gara.calcola(tipo, form.cleaned_data['categorie'], form.cleaned_data['livelli'])
-        if righe:
-            ordine_gara.sostituisci(tipo, righe)
-            messages.success(request, "Ordine di gara generato.")
-            return redirect('ordine_gara', tipo=tipo)
-        form.add_error(None, "Nessun risultato per le categorie e i livelli selezionati.")
+        dati = form.cleaned_data
+        ordine_gara.salva(dati['tipo'], dati['categorie'], dati['livelli'], form.righe)
+        messages.success(request, "Ordine di gara generato.")
+        return redirect('ordine_gara', tipo=dati['tipo'])
     return render(request, 'anagrafiche/genera_ordine_gara.html', {'form': form})
 
 

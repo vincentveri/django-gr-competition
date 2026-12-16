@@ -14,7 +14,7 @@ those only compete with their team and are left out.
 import re
 
 from django.db import transaction
-from django.db.models import F, Prefetch
+from django.db.models import F, Prefetch, Q
 
 from .models import Atleta, Attrezzo, Esercizio, EsercizioSquadra, OrdineGara, Squadra
 
@@ -109,10 +109,37 @@ def elenco(tipo):
     return OrdineGara.objects.filter(**{f"{campo}__isnull": False})
 
 
+def sovrascritte(tipo, categorie, livelli, righe):
+    """The saved rows that generating `righe` for these categorie and livelli would overwrite.
+
+    They are the rows of the same categoria and livello, plus any row of an athlete or squadra
+    that is being generated again (e.g. listed earlier, before their categoria was changed).
+    """
+    campo = TIPI[tipo][2]
+    return elenco(tipo).filter(
+        Q(**{f"{campo}__categoria__in": categorie, f"{campo}__livello__in": livelli})
+        | Q(**{f"{campo}_id__in": {getattr(r, f"{campo}_id") for r in righe}})
+    )
+
+
 @transaction.atomic
-def sostituisci(tipo, righe):
-    """Replace the saved running order of the given tipo (the other tipo is untouched)."""
-    elenco(tipo).delete()
+def salva(tipo, categorie, livelli, righe):
+    """Add `righe` to the saved running order of the given tipo.
+
+    If nothing is overwritten they go after the existing rows. Otherwise the overwritten rows
+    are removed and the new ones take the place of the first of them. All other rows keep
+    their relative order.
+    """
+    esistenti = list(elenco(tipo).select_for_update())
+    da_togliere = set(sovrascritte(tipo, categorie, livelli, righe).values_list("pk", flat=True))
+    punto = next((i for i, r in enumerate(esistenti) if r.pk in da_togliere), len(esistenti))
+    restano = [r for r in esistenti if r.pk not in da_togliere]
+
+    OrdineGara.objects.filter(pk__in=da_togliere).delete()
+    finale = restano[:punto] + list(righe) + restano[punto:]
+    for posizione, riga in enumerate(finale, start=1):
+        riga.ordine = posizione
+    OrdineGara.objects.bulk_update(restano, ["ordine"])
     OrdineGara.objects.bulk_create(righe)
 
 

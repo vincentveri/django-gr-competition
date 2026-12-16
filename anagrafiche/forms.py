@@ -5,7 +5,7 @@ from django.db.models import Q
 from django.forms import BaseInlineFormSet, BaseModelFormSet, inlineformset_factory, modelformset_factory
 
 from .models import Atleta, Attrezzo, Categoria, Esercizio, EsercizioSquadra, Livello, Societa, Squadra
-from .ordine_gara import elenco
+from .ordine_gara import calcola, sovrascritte
 
 
 EMPTY_LABEL = "-- Seleziona"
@@ -284,15 +284,22 @@ class GeneraOrdineGaraForm(forms.Form):
         widget=forms.CheckboxSelectMultiple,
         error_messages={"required": "Seleziona almeno un livello."},
     )
-    sostituisci = forms.BooleanField(label="Sostituisci l'elenco esistente", required=False)
+    sostituisci = forms.BooleanField(label="Sovrascrivi le righe esistenti", required=False)
 
     def clean(self):
         cleaned = super().clean()
-        tipo = cleaned.get("tipo")
-        if tipo and not cleaned.get("sostituisci") and elenco(tipo).exists():
+        tipo, categorie, livelli = (cleaned.get(k) for k in ("tipo", "categorie", "livelli"))
+        if not (tipo and categorie and livelli):
+            return cleaned
+        self.righe = calcola(tipo, categorie, livelli)
+        if not self.righe:
+            raise forms.ValidationError("Nessun risultato per le categorie e i livelli selezionati.")
+        numero = sovrascritte(tipo, categorie, livelli, self.righe).count()
+        if numero and not cleaned.get("sostituisci"):
             self.add_error(
                 "sostituisci",
-                "Esiste già un ordine di gara di questo tipo. Conferma per sostituirlo: "
-                "le modifiche fatte a mano andranno perse.",
+                f"L'ordine di gara contiene già {numero} {'riga' if numero == 1 else 'righe'} "
+                "per le categorie e i livelli selezionati. Conferma per sovrascrivere: "
+                "le modifiche fatte a mano a queste righe andranno perse.",
             )
         return cleaned

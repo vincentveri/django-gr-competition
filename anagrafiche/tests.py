@@ -666,10 +666,50 @@ class OrdineGaraTests(TestCase):
         self.atleta("Rossi", ["Palla"])
         self.genera()
         pk = self.OrdineGara.objects.get().pk
-        self.assertContains(self.genera(), "Conferma per sostituirlo")
+        self.assertContains(self.genera(), "Conferma per sovrascrivere")
         self.assertEqual(self.OrdineGara.objects.get().pk, pk)
         self.assertRedirects(self.genera(sostituisci="on"), reverse("ordine_gara", args=["atleta"]))
         self.assertNotEqual(self.OrdineGara.objects.get().pk, pk)
+
+    def test_other_level_is_appended_without_confirmation(self):
+        self.atleta("Base1", ["Palla"])
+        self.atleta("Oro2", ["Palla"], livello=self.oro)
+        self.atleta("Oro1", ["Cerchio"], livello=self.oro)
+        self.genera()
+        pk = self.OrdineGara.objects.get().pk
+        self.assertRedirects(self.genera(livelli=[self.oro]), reverse("ordine_gara", args=["atleta"]))
+        self.assertEqual([r[0] for r in self.elenco()], ["Base1", "Oro1", "Oro2"])
+        self.assertEqual(list(self.OrdineGara.objects.values_list("ordine", flat=True)), [1, 2, 3])
+        self.assertTrue(self.OrdineGara.objects.filter(pk=pk).exists())
+
+    def test_other_category_same_level_is_appended(self):
+        self.atleta("Rossi", ["Palla"])
+        self.atleta("Verdi", ["Palla"], categoria=self.junior)
+        self.genera()
+        self.assertRedirects(self.genera(categorie=[self.junior]), reverse("ordine_gara", args=["atleta"]))
+        self.assertEqual([r[0] for r in self.elenco()], ["Rossi", "Verdi"])
+
+    def test_overwrite_touches_only_same_level_and_keeps_position(self):
+        self.atleta("Base1", ["Palla"])
+        self.atleta("Oro1", ["Palla"], livello=self.oro)
+        self.genera()
+        self.genera(livelli=[self.oro])
+        oro = self.OrdineGara.objects.get(atleta__cognome="Oro1").pk
+        self.atleta("Base2", ["Cerchio"])
+        self.assertContains(self.genera(), "contiene gi\u00e0 1 riga")
+        self.assertEqual([r[0] for r in self.elenco()], ["Base1", "Oro1"])
+        self.genera(sostituisci="on")
+        self.assertEqual([r[0] for r in self.elenco()], ["Base2", "Base1", "Oro1"])
+        self.assertTrue(self.OrdineGara.objects.filter(pk=oro).exists())
+
+    def test_athlete_moved_to_another_category_needs_confirmation(self):
+        atleta = self.atleta("Rossi", ["Palla"])
+        self.genera()
+        atleta.categoria = self.junior
+        atleta.save()
+        self.assertContains(self.genera(categorie=[self.junior]), "Conferma per sovrascrivere")
+        self.genera(categorie=[self.junior], sostituisci="on")
+        self.assertEqual(len(self.elenco()), 1)
 
     def test_no_results_keeps_existing_list(self):
         self.atleta("Rossi", ["Palla"])
