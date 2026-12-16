@@ -44,9 +44,11 @@ export function initOrdineGara(container) {
 
   // Times depend on the position, so the server sends them back after a reorder or a delete.
   function updateTimes(data) {
-    Object.entries(data.orari).forEach(([id, orario]) => {
-      const cell = body.querySelector(`tr[data-id="${id}"] [data-orario]`);
-      if (cell) cell.textContent = orario;
+    [["orario", data.orari], ["pedana", data.pedana]].forEach(([name, times]) => {
+      Object.entries(times).forEach(([id, time]) => {
+        const cell = body.querySelector(`tr[data-id="${id}"] [data-${name}]`);
+        if (cell) cell.textContent = time;
+      });
     });
   }
 

@@ -275,6 +275,8 @@ class OrdineGara(models.Model):
     ordine = models.PositiveIntegerField(db_index=True)
     # Time of the performance as hh:mm:ss, computed from the OrarioGara of the list.
     orario = models.CharField(max_length=8, blank=True, default="")
+    # Time the athlete or squadra must be at the location: one hour before orario.
+    orario_pedana = models.TimeField("Orario pedana prova", blank=True, null=True, default=None)
     rotazione = models.PositiveSmallIntegerField(default=1)
     # Exactly one of atleta / squadra is set.
     atleta = models.ForeignKey(Atleta, on_delete=models.CASCADE, blank=True, null=True, related_name="ordini_gara")

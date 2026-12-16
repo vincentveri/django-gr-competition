@@ -12,6 +12,7 @@ Athletes with no apparatus are listed with an empty one, unless they belong to a
 those only compete with their team and are left out.
 """
 import re
+from datetime import time
 
 from django.db import transaction
 from django.db.models import F, Prefetch, Q
@@ -114,6 +115,24 @@ def _secondi(testo):
     return ore * 3600 + minuti * 60 + secondi
 
 
+def _orario_pedana(orario):
+    """One hour before the given hh:mm:ss orario (wrapping before midnight), or None without one."""
+    if not orario:
+        return None
+    totale = (_secondi(orario) - 3600) % 86400
+    return time(totale // 3600, totale // 60 % 60, totale % 60)
+
+
+@transaction.atomic
+def calcola_orari_pedana():
+    """Save the orario_pedana of every row of both lists. Returns how many rows got a time."""
+    righe = list(OrdineGara.objects.exclude(orario="").select_for_update())
+    for riga in righe:
+        riga.orario_pedana = _orario_pedana(riga.orario)
+    OrdineGara.objects.bulk_update(righe, ["orario_pedana"])
+    return len(righe)
+
+
 @transaction.atomic
 def ricalcola_orari(tipo):
     """Set the orario of every row from its position and the saved OrarioGara ranges.
@@ -122,11 +141,13 @@ def ricalcola_orari(tipo):
     `inizio` + `durata`, and so on. Ranges are applied oldest first, so a newer one wins where
     they overlap. Rows outside every range are left empty.
     To be called whenever rows are added, removed or reordered. Does nothing until a range has
-    been entered. Returns {row pk: orario}.
+    been entered. Once the orario_pedana of the list has been calculated, it is kept in sync.
+    Returns {row pk: orario}.
     """
     intervalli = list(OrarioGara.objects.filter(tipo=tipo).order_by("pk"))
     righe = list(elenco(tipo).select_for_update())
     if intervalli:
+        con_pedana = any(riga.orario_pedana is not None for riga in righe)
         for riga in righe:
             riga.orario = ""
         for intervallo in intervalli:
@@ -135,7 +156,10 @@ def ricalcola_orari(tipo):
             for indice, riga in enumerate(righe[prima - 1:intervallo.stop]):
                 totale = (inizio + indice * durata) % 86400  # wraps after midnight
                 riga.orario = f"{totale // 3600:02}:{totale // 60 % 60:02}:{totale % 60:02}"
-        OrdineGara.objects.bulk_update(righe, ["orario"])
+        if con_pedana:
+            for riga in righe:
+                riga.orario_pedana = _orario_pedana(riga.orario)
+        OrdineGara.objects.bulk_update(righe, ["orario", "orario_pedana"])
     return {riga.pk: riga.orario for riga in righe}
 
 
@@ -157,7 +181,7 @@ def aggiungi_orari(tipo, inizio, durata, riga_inizio=None, stop=None):
 def azzera_orari(tipo):
     """Remove start time, duration and stop counter of one list, and the times of its rows."""
     OrarioGara.objects.filter(tipo=tipo).delete()
-    elenco(tipo).update(orario="")
+    elenco(tipo).update(orario="", orario_pedana=None)
 
 
 def sovrascritte(tipo, categorie, livelli, righe):

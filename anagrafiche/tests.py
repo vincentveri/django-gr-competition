@@ -904,6 +904,26 @@ class OrdineGaraTests(TestCase):
         self.imposta_orari(inizio="16:00:00")
         self.assertEqual(OrarioGara.objects.count(), 1)
 
+    def test_pedana_time(self):
+        from datetime import time
+
+        for nome in ["A", "B", "C"]:
+            self.atleta(nome, ["Palla"])
+        self.genera()
+        pedana = lambda: list(self.OrdineGara.objects.values_list("orario_pedana", flat=True))
+        self.imposta_orari(stop="2")
+        self.assertEqual(pedana(), [None, None, None])
+        self.assertRedirects(self.client.post(reverse("pedana_ordine_gara")), reverse("genera_ordine_gara"))
+        self.assertEqual(pedana(), [time(8, 0), time(8, 1, 30), None])
+        # It follows later changes of the orario.
+        self.imposta_orari(inizio="00:30:00", riga_inizio="3")
+        self.assertEqual(pedana(), [time(8, 0), time(8, 1, 30), time(23, 30)])
+        a, b, c = self.OrdineGara.objects.values_list("pk", flat=True)
+        r = self.riordina([c, a, b])
+        self.assertEqual(r.json()["pedana"], {str(c): "08:00:00", str(a): "08:01:30", str(b): "23:30:00"})
+        self.client.post(reverse("azzera_orari_ordine_gara", args=["atleta"]))
+        self.assertEqual(pedana(), [None, None, None])
+
     def test_reset_times_of_one_list_only(self):
         from .models import OrarioGara
 
@@ -935,6 +955,7 @@ class OrdineGaraTests(TestCase):
         login_con_societa(self.client)
         self.assertEqual(self.client.post(reverse("svuota_ordine_gara")).status_code, 403)
         self.assertEqual(self.imposta_orari().status_code, 403)
+        self.assertEqual(self.client.post(reverse("pedana_ordine_gara")).status_code, 403)
         self.assertEqual(self.client.post(reverse("azzera_orari_ordine_gara", args=["atleta"])).status_code, 403)
         self.assertEqual(self.client.get(reverse("genera_ordine_gara")).status_code, 403)
         self.assertEqual(self.client.get(reverse("ordine_gara", args=["atleta"])).status_code, 403)

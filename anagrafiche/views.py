@@ -480,6 +480,17 @@ def azzera_orari_ordine_gara(request, tipo):
     return redirect('genera_ordine_gara')
 
 
+@require_POST
+@login_required
+def pedana_ordine_gara(request):
+    """Calculate, for both lists, the time each row must be at the location."""
+    if not request.user.is_superuser:
+        raise PermissionDenied
+    ordine_gara.calcola_orari_pedana()
+    messages.success(request, "Orari pedana prova calcolati.")
+    return redirect('genera_ordine_gara')
+
+
 @login_required
 def genera_ordine_gara(request):
     """Superusers choose categorie, livelli and tipo; the running order is generated from them."""
@@ -519,6 +530,13 @@ def modifica_ordine_gara(request, tipo):
     return render(request, 'anagrafiche/ordine_gara.html', {'tipo': tipo, 'voci': voci})
 
 
+def _orari_pedana(tipo):
+    return {
+        pk: orario.strftime('%H:%M:%S') if orario else ''
+        for pk, orario in ordine_gara.elenco(tipo).values_list('pk', 'orario_pedana')
+    }
+
+
 @require_POST
 @login_required
 def riordina_ordine_gara(request, tipo):
@@ -538,7 +556,7 @@ def riordina_ordine_gara(request, tipo):
             righe[pk].ordine = posizione
         OrdineGara.objects.bulk_update(righe.values(), ['ordine'])
         orari = ordine_gara.ricalcola_orari(tipo)
-    return JsonResponse({'orari': orari})
+    return JsonResponse({'orari': orari, 'pedana': _orari_pedana(tipo)})
 
 
 @require_POST
@@ -578,7 +596,7 @@ def elimina_ordine_gara(request, pk):
             altra.ordine = posizione
         OrdineGara.objects.bulk_update(rimaste, ['ordine'])
         orari = ordine_gara.ricalcola_orari(tipo)
-    return JsonResponse({'orari': orari})
+    return JsonResponse({'orari': orari, 'pedana': _orari_pedana(tipo)})
 
 
 @require_POST
