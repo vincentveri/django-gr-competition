@@ -296,6 +296,8 @@ class OrarioGara(models.Model):
     tipo = models.CharField(max_length=10, choices=Attrezzo.TIPO_CHOICES, unique=True)
     inizio = models.CharField(max_length=8)
     durata = models.CharField(max_length=8)
+    # Only the first `stop` rows get a time; empty means all of them.
+    stop = models.PositiveIntegerField(blank=True, null=True)
 
     def __str__(self):
         return f"{self.get_tipo_display()}: {self.inizio} + {self.durata}"

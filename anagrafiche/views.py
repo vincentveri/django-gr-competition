@@ -442,9 +442,9 @@ def _render_genera_ordine_gara(request, form, form_orari=None):
         if form_orari is not None and form_orari.prefix == tipo:
             orari = form_orari
         else:
-            salvati = OrarioGara.objects.filter(tipo=tipo).values('inizio', 'durata').first()
+            salvati = OrarioGara.objects.filter(tipo=tipo).values('inizio', 'durata', 'stop').first()
             orari = OrariGaraForm(prefix=tipo, initial=salvati)
-        ultima = ordine_gara.elenco(tipo).last()
+        ultima = ordine_gara.elenco(tipo).exclude(orario='').last()
         elenchi.append({
             'tipo': tipo, 'titolo': titolo, 'form': orari,
             'ultimo_orario': ultima.orario if ultima else "",
@@ -467,6 +467,18 @@ def orari_ordine_gara(request, tipo):
         OrarioGara.objects.update_or_create(tipo=tipo, defaults=form.cleaned_data)
         ordine_gara.ricalcola_orari(tipo)
     messages.success(request, "Orari salvati.")
+    return redirect('genera_ordine_gara')
+
+
+@require_POST
+@login_required
+def azzera_orari_ordine_gara(request, tipo):
+    if not request.user.is_superuser:
+        raise PermissionDenied
+    if tipo not in ordine_gara.TIPI:
+        raise Http404
+    ordine_gara.azzera_orari(tipo)
+    messages.success(request, "Orari azzerati.")
     return redirect('genera_ordine_gara')
 
 

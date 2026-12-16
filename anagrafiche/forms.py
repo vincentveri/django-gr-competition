@@ -319,6 +319,15 @@ class OrariGaraForm(forms.Form):
         widget=forms.TextInput(attrs={"class": "input", "placeholder": "00:01:30"}),
     )
 
+    stop = forms.IntegerField(
+        label="Stop contatore",
+        required=False,
+        min_value=1,
+        max_value=100000,
+        help_text="Numero di righe a cui assegnare l'orario. Lascia vuoto per tutte.",
+        widget=forms.NumberInput(attrs={"class": "input"}),
+    )
+
     def clean_durata(self):
         durata = self.cleaned_data["durata"]
         if durata == "00:00:00":

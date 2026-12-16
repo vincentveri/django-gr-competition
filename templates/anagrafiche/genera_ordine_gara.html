@@ -54,11 +54,17 @@
           <div>
             <label class="label" for="{{ field.id_for_label }}">{{ field.label }}</label>
             {{ field }}
+            {% if field.help_text %}<p class="mt-1 text-xs text-muted">{{ field.help_text }}</p>{% endif %}
             {% for error in field.errors %}<p class="mt-1 text-danger" role="alert">{{ error }}</p>{% endfor %}
           </div>
         {% endfor %}
         <p class="text-muted">Ultimo orario: <span class="font-medium text-text tabular-nums">{{ elenco.ultimo_orario|default:"—" }}</span></p>
-        <button type="submit" class="btn">Calcola orari</button>
+        <div class="flex flex-wrap gap-2">
+          <button type="submit" class="btn">Calcola orari</button>
+          <button type="submit" class="btn bg-danger" formnovalidate
+                  formaction="{% url 'azzera_orari_ordine_gara' elenco.tipo %}"
+                  onclick="return confirm('Azzerare gli orari di questo elenco ({{ elenco.titolo }})?');">Azzera orari</button>
+        </div>
       </form>
     {% endfor %}
   </div>

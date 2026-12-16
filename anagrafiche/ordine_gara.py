@@ -118,6 +118,7 @@ def _secondi(testo):
 def ricalcola_orari(tipo):
     """Set the orario of every row from its position: inizio, inizio + durata, inizio + 2 durate…
 
+    With a stop counter, only the first `stop` rows get a time and the others are left empty.
     To be called whenever rows are added, removed or reordered. Does nothing until a start time
     and a duration have been entered. Returns {row pk: orario}.
     """
@@ -126,10 +127,20 @@ def ricalcola_orari(tipo):
     if impostazioni:
         inizio, durata = _secondi(impostazioni.inizio), _secondi(impostazioni.durata)
         for indice, riga in enumerate(righe):
+            if impostazioni.stop is not None and indice >= impostazioni.stop:
+                riga.orario = ""
+                continue
             totale = (inizio + indice * durata) % 86400  # wraps after midnight
             riga.orario = f"{totale // 3600:02}:{totale // 60 % 60:02}:{totale % 60:02}"
         OrdineGara.objects.bulk_update(righe, ["orario"])
     return {riga.pk: riga.orario for riga in righe}
+
+
+@transaction.atomic
+def azzera_orari(tipo):
+    """Remove start time, duration and stop counter of one list, and the times of its rows."""
+    OrarioGara.objects.filter(tipo=tipo).delete()
+    elenco(tipo).update(orario="")
 
 
 def sovrascritte(tipo, categorie, livelli, righe):
