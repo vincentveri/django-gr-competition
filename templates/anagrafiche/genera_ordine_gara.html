@@ -43,4 +43,10 @@
 
     <button type="submit" class="btn">Genera ordine di gara</button>
   </form>
+
+  <form method="post" action="{% url 'svuota_ordine_gara' %}" class="mt-6"
+        onsubmit="return confirm('Eliminare tutto l\'ordine di gara, sia individuali sia squadre? L\'operazione non può essere annullata.');">
+    {% csrf_token %}
+    <button type="submit" class="btn bg-danger">Elimina tutto</button>
+  </form>
 {% endblock %}

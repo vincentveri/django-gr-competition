@@ -804,11 +804,25 @@ class OrdineGaraTests(TestCase):
         self.att["squadra"] = Attrezzo.objects.create(nome="Funi", tipo=Attrezzo.TIPO_SQUADRA)
         self.assertEqual(self.cambia(self.OrdineGara.objects.get(), "squadra").status_code, 400)
 
+    def test_delete_all(self):
+        self.atleta("Rossi", ["Palla"])
+        self.genera()
+        squadra = Squadra.objects.create(nome="Stelle", categoria=self.allieve, livello=self.base)
+        self.genera(tipo="squadra")
+        self.assertEqual(self.OrdineGara.objects.count(), 2)
+        url = reverse("svuota_ordine_gara")
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.assertEqual(self.OrdineGara.objects.count(), 2)
+        self.assertRedirects(self.client.post(url), reverse("genera_ordine_gara"))
+        self.assertFalse(self.OrdineGara.objects.exists())
+        self.assertTrue(Squadra.objects.filter(pk=squadra.pk).exists())
+
     def test_superuser_only(self):
         self.atleta("Rossi", ["Palla"])
         self.genera()
         riga = self.OrdineGara.objects.get()
         login_con_societa(self.client)
+        self.assertEqual(self.client.post(reverse("svuota_ordine_gara")).status_code, 403)
         self.assertEqual(self.client.get(reverse("genera_ordine_gara")).status_code, 403)
         self.assertEqual(self.client.get(reverse("ordine_gara", args=["atleta"])).status_code, 403)
         self.assertEqual(self.riordina([riga.pk]).status_code, 403)

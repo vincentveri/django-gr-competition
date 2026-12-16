@@ -25,6 +25,7 @@ urlpatterns = [
     path('squadre/nuova/', views.crea_squadra, name='crea_squadra'),
     path('squadre/<int:pk>/', views.dettaglio_squadra, name='dettaglio_squadra'),
     path('ordine-gara/', views.genera_ordine_gara, name='genera_ordine_gara'),
+    path('ordine-gara/elimina-tutto/', views.svuota_ordine_gara, name='svuota_ordine_gara'),
     path('ordine-gara/righe/<int:pk>/attrezzo/', views.attrezzo_ordine_gara, name='attrezzo_ordine_gara'),
     path('ordine-gara/righe/<int:pk>/elimina/', views.elimina_ordine_gara, name='elimina_ordine_gara'),
     path('ordine-gara/<str:tipo>/', views.modifica_ordine_gara, name='ordine_gara'),

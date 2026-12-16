@@ -532,3 +532,14 @@ def elimina_ordine_gara(request, pk):
             altra.ordine = posizione
         OrdineGara.objects.bulk_update(rimaste, ['ordine'])
     return JsonResponse({'ok': True})
+
+
+@require_POST
+@login_required
+def svuota_ordine_gara(request):
+    """Delete the whole running order, both individuals and squadre."""
+    if not request.user.is_superuser:
+        raise PermissionDenied
+    OrdineGara.objects.all().delete()
+    messages.success(request, "Ordine di gara eliminato.")
+    return redirect('genera_ordine_gara')
