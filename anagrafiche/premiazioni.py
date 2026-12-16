@@ -1,9 +1,12 @@
 """How many medals (individuali) and cups (squadre) are needed for the podiums.
 
-There is one podium for each combination of categoria and livello. Participants are taken from
-the running order, and an athlete or squadra performing with several apparatus counts once.
+There is one podium for each combination of categoria, livello and attrezzo. Participants are
+taken from the running order: an athlete or squadra performing with several apparatus takes part
+in one podium per apparatus.
 """
-from .ordine_gara import TIPI, chiave_categoria, elenco
+from django.db.models import Exists, OuterRef
+
+from .ordine_gara import TIPI, chiave_attrezzo, chiave_categoria, elenco
 
 
 def premi_per_podio(partecipanti, extra):
@@ -23,44 +26,51 @@ def premi_per_podio(partecipanti, extra):
 
 
 def riepilogo(tipo, extra):
-    """The podiums of one tipo, with the awards of each and the totals per place."""
-    campo = TIPI[tipo][2]
+    """The podiums of one tipo, with the awards of each and the totals per place.
+
+    Only rows of the running order whose apparatus is active and still associated with the
+    athlete or squadra (they have an exercise with it) are counted.
+    """
+    _, modello_esercizio, campo, _ = TIPI[tipo]
+    associato = modello_esercizio.objects.filter(**{
+        f"{campo}_id": OuterRef(f"{campo}_id"),
+        "attrezzo_id": OuterRef("attrezzo_id"),
+    })
     righe = (
         elenco(tipo)
-        .order_by()
-        .values_list(
-            f"{campo}_id",
-            f"{campo}__categoria_id", f"{campo}__categoria__nome",
-            f"{campo}__livello_id", f"{campo}__livello__nome",
-        )
-        .distinct()
+        .filter(Exists(associato), attrezzo__is_active=True, attrezzo__tipo=tipo)
+        .select_related(f"{campo}__categoria", f"{campo}__livello", "attrezzo")
     )
+
     gruppi = {}
-    for _, categoria_id, categoria, livello_id, livello in righe:
-        chiave = (categoria_id, categoria, livello_id, livello)
-        gruppi[chiave] = gruppi.get(chiave, 0) + 1
+    for riga in righe:
+        partecipante = getattr(riga, campo)
+        chiave = (partecipante.categoria, partecipante.livello, riga.attrezzo)
+        gruppi.setdefault(chiave, set()).add(partecipante.pk)
 
     def ordinamento(chiave):
-        categoria_id, categoria, livello_id, livello = chiave
-        per_categoria = (
-            chiave_categoria(TIPI[tipo][0].categoria.field.related_model(pk=categoria_id, nome=categoria))
-            if categoria_id else (2, 0, "", 0)
+        categoria, livello, attrezzo = chiave
+        return (
+            categoria is None, chiave_categoria(categoria) if categoria else (),
+            livello is None, (livello.nome.casefold(), livello.pk) if livello else (),
+            chiave_attrezzo(attrezzo), attrezzo.pk,
         )
-        return (per_categoria, livello_id is None, (livello or "").casefold(), livello_id or 0)
 
     podi = [
         {
-            "categoria": chiave[1],
-            "livello": chiave[3],
-            "partecipanti": gruppi[chiave],
-            "premi": premi_per_podio(gruppi[chiave], extra),
+            "categoria": chiave[0],
+            "livello": chiave[1],
+            "attrezzo": chiave[2],
+            "partecipanti": len(gruppi[chiave]),
+            "premi": premi_per_podio(len(gruppi[chiave]), extra),
         }
         for chiave in sorted(gruppi, key=ordinamento)
     ]
     totali = [sum(p["premi"][posto] for p in podi) for posto in range(3)]
     return {
         "podi": podi,
-        "partecipanti": sum(gruppi.values()),
+        # Distinct: who performs with several apparatus is in several podiums.
+        "partecipanti": len(set().union(*gruppi.values())),
         "totali": totali,
         "totale": sum(totali),
     }

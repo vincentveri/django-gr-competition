@@ -1002,13 +1002,17 @@ class PremiazioniTests(TestCase):
         self.esordienti = Categoria.objects.create(nome="Esordienti")
         self.base = Livello.objects.create(nome="Base")
         self.oro = Livello.objects.create(nome="Oro")
+        self.palla = Attrezzo.objects.create(nome="Palla")
+        self.nastro = Attrezzo.objects.create(nome="Nastro")
         admin = get_user_model().objects.create_superuser("admin", "admin@example.com", "x")
         self.client.force_login(admin)
 
-    def atleti(self, quanti, categoria, livello):
+    def atleti(self, quanti, categoria, livello, attrezzo=None):
+        attrezzo = attrezzo or self.palla
         for i in range(quanti):
             atleta = Atleta.objects.create(nome="A", cognome=str(i), categoria=categoria, livello=livello)
-            self.OrdineGara.objects.create(ordine=1, atleta=atleta)
+            Esercizio.objects.create(atleta=atleta, attrezzo=attrezzo)
+            self.OrdineGara.objects.create(ordine=1, atleta=atleta, attrezzo=attrezzo)
 
     def sezioni(self, **params):
         return self.client.get(reverse("report_premiazioni"), params).context["sezioni"]
@@ -1033,15 +1037,41 @@ class PremiazioniTests(TestCase):
         medaglie = self.sezioni()[0]
         self.assertEqual(
             [(p["categoria"], p["livello"], p["premi"]) for p in medaglie["podi"]],
-            [("Esordienti", "Base", [1, 0, 0]), ("Allieve 1", "Base", [1, 1, 1]), ("Allieve 1", "Oro", [1, 1, 0])],
+            [(self.esordienti, self.base, [1, 0, 0]), (self.allieve, self.base, [1, 1, 1]), (self.allieve, self.oro, [1, 1, 0])],
         )
         self.assertEqual((medaglie["totali"], medaglie["totale"]), ([3, 2, 1], 6))
 
-    def test_athlete_with_two_apparatus_counts_once(self):
+    def test_one_podium_per_attrezzo(self):
+        self.atleti(4, self.allieve, self.base, self.palla)
+        self.atleti(2, self.allieve, self.base, self.nastro)
+        medaglie = self.sezioni()[0]
+        self.assertEqual(
+            [(p["attrezzo"], p["partecipanti"], p["premi"]) for p in medaglie["podi"]],
+            [(self.nastro, 2, [1, 1, 0]), (self.palla, 4, [1, 1, 1])],
+        )
+
+    def test_athlete_with_two_apparatus_is_in_two_podiums(self):
         atleta = Atleta.objects.create(nome="A", cognome="B", categoria=self.allieve, livello=self.base)
-        for nome in ["Palla", "Nastro"]:
-            self.OrdineGara.objects.create(ordine=1, atleta=atleta, attrezzo=Attrezzo.objects.create(nome=nome))
-        self.assertEqual(self.sezioni()[0]["partecipanti"], 1)
+        for attrezzo in [self.palla, self.nastro]:
+            Esercizio.objects.create(atleta=atleta, attrezzo=attrezzo)
+            self.OrdineGara.objects.create(ordine=1, atleta=atleta, attrezzo=attrezzo)
+        medaglie = self.sezioni()[0]
+        self.assertEqual((len(medaglie["podi"]), medaglie["partecipanti"], medaglie["totali"]), (2, 1, [2, 0, 0]))
+
+    def test_inactive_apparatus_is_not_counted(self):
+        self.atleti(3, self.allieve, self.base)
+        Attrezzo.objects.update(is_active=False)
+        self.assertEqual(self.sezioni()[0]["podi"], [])
+
+    def test_apparatus_no_longer_associated_is_not_counted(self):
+        self.atleti(3, self.allieve, self.base)
+        Esercizio.objects.first().delete()
+        self.assertEqual(self.sezioni()[0]["podi"][0]["partecipanti"], 2)
+
+    def test_row_without_apparatus_is_not_counted(self):
+        atleta = Atleta.objects.create(nome="A", cognome="B", categoria=self.allieve, livello=self.base)
+        self.OrdineGara.objects.create(ordine=1, atleta=atleta)
+        self.assertEqual(self.sezioni()[0]["podi"], [])
 
     def test_athletes_not_in_the_running_order_are_not_counted(self):
         Atleta.objects.create(nome="A", cognome="B", categoria=self.allieve, livello=self.base)
@@ -1049,9 +1079,11 @@ class PremiazioniTests(TestCase):
 
     def test_cups_are_separate_and_have_their_own_extras(self):
         self.atleti(5, self.allieve, self.base)
+        fune = Attrezzo.objects.create(nome="Fune", tipo=Attrezzo.TIPO_SQUADRA)
         for i in range(4):
             squadra = Squadra.objects.create(nome=str(i), categoria=self.allieve, livello=self.base)
-            self.OrdineGara.objects.create(ordine=1, squadra=squadra)
+            EsercizioSquadra.objects.create(squadra=squadra, attrezzo=fune)
+            self.OrdineGara.objects.create(ordine=1, squadra=squadra, attrezzo=fune)
         medaglie, coppe = self.sezioni(squadra_3="1")
         self.assertEqual(medaglie["totali"], [1, 1, 1])
         self.assertEqual(coppe["totali"], [1, 1, 2])

@@ -5,7 +5,8 @@
 {% block content %}
   <h1 class="mb-2">Premiazioni</h1>
   <p class="mb-6 max-w-3xl text-muted">
-    Un podio per ogni combinazione di categoria e livello, calcolato sui partecipanti presenti nell'ordine di gara.
+    Un podio per ogni combinazione di categoria, livello e attrezzo, calcolato sui partecipanti presenti nell'ordine di gara.
+    Sono considerati solo gli attrezzi attivi e associati all'atleta o alla squadra.
     I premi per gli ex aequo si aggiungono a ogni podio, partendo dal 1° posto, senza mai superare il numero dei partecipanti.
   </p>
 
@@ -47,6 +48,7 @@
                 <tr>
                   <th class="px-2 py-1 font-medium">Categoria</th>
                   <th class="px-2 py-1 font-medium">Livello</th>
+                  <th class="px-2 py-1 font-medium">Attrezzo</th>
                   <th class="px-2 py-1 text-right font-medium">Partecipanti</th>
                   {% for posto in sezione.posti %}<th class="px-2 py-1 text-right font-medium">{{ posto }}</th>{% endfor %}
                 </tr>
@@ -56,6 +58,7 @@
                   <tr class="odd:bg-surface even:bg-background">
                     <td class="px-2 py-1">{{ podio.categoria|default_if_none:"Senza categoria" }}</td>
                     <td class="px-2 py-1">{{ podio.livello|default_if_none:"Senza livello" }}</td>
+                    <td class="px-2 py-1">{{ podio.attrezzo }}</td>
                     <td class="px-2 py-1 text-right tabular-nums">{{ podio.partecipanti }}</td>
                     {% for quantita in podio.premi %}<td class="px-2 py-1 text-right tabular-nums">{{ quantita }}</td>{% endfor %}
                   </tr>
@@ -63,7 +66,7 @@
               </tbody>
               <tfoot class="border-t border-line font-semibold">
                 <tr>
-                  <td class="px-2 py-1" colspan="2">Totale</td>
+                  <td class="px-2 py-1" colspan="3">Totale</td>
                   <td class="px-2 py-1 text-right tabular-nums">{{ sezione.partecipanti }}</td>
                   {% for quantita in sezione.totali %}<td class="px-2 py-1 text-right tabular-nums">{{ quantita }}</td>{% endfor %}
                 </tr>
