@@ -948,6 +948,84 @@ class OrdineGaraTests(TestCase):
             self.assertEqual(self.imposta_orari(inizio, durata).status_code, 200)
         self.assertEqual(self.orari(), [("A", "")])
 
+    def inserisci(self, atleta, attrezzo, posizione, tipo="atleta"):
+        return self.client.post(reverse("aggiungi_ordine_gara", args=[tipo]), {
+            "partecipante": atleta.pk, "attrezzo": self.att[attrezzo].pk, "posizione": posizione,
+        })
+
+    def orari_squadre(self):
+        return list(self.OrdineGara.objects.filter(squadra__isnull=False).values_list("orario", flat=True))
+
+    def squadre(self, quante):
+        fune = Attrezzo.objects.create(nome="Funi", tipo=Attrezzo.TIPO_SQUADRA)
+        for n in range(quante):
+            squadra = Squadra.objects.create(nome=f"S{n}", categoria=self.allieve, livello=self.base)
+            EsercizioSquadra.objects.create(squadra=squadra, attrezzo=fune)
+        self.genera(tipo="squadra")
+
+    def test_insert_moves_rows_and_times_of_both_lists(self):
+        from datetime import time
+
+        for nome in ["A", "B", "C"]:
+            self.atleta(nome, ["Palla"])
+        self.genera()
+        self.squadre(2)
+        self.imposta_orari()
+        self.imposta_orari(inizio="09:04:30", durata="00:03:00", tipo="squadra")
+        self.client.post(reverse("pedana_ordine_gara"))
+        nuova = self.atleta("N", ["Cerchio"])
+        self.assertRedirects(self.inserisci(nuova, "Cerchio", 2), reverse("ordine_gara", args=["atleta"]))
+        atlete = self.OrdineGara.objects.filter(atleta__isnull=False)
+        self.assertEqual(
+            list(atlete.values_list("atleta__cognome", "ordine", "orario", "orario_pedana")),
+            [("A", 1, "09:00:00", time(8, 0)), ("N", 2, "09:01:30", time(8, 1, 30)),
+             ("B", 3, "09:03:00", time(8, 3)), ("C", 4, "09:04:30", time(8, 4, 30))],
+        )
+        # The squadre performing after the new row are delayed by the same durata.
+        self.assertEqual(self.orari_squadre(), ["09:06:00", "09:09:00"])
+
+    def test_insert_delays_only_what_follows(self):
+        for nome in ["A", "B", "C", "D"]:
+            self.atleta(nome, ["Palla"])
+        self.genera()
+        self.squadre(3)
+        self.imposta_orari(stop="2")
+        self.imposta_orari(inizio="14:00:00", riga_inizio="3")
+        self.imposta_orari(inizio="08:00:00", durata="00:10:00", tipo="squadra", stop="1")
+        self.imposta_orari(inizio="08:55:00", durata="00:10:00", tipo="squadra", riga_inizio="2")
+        self.inserisci(self.atleta("N", ["Cerchio"]), "Cerchio", 2)
+        self.assertEqual([r for r in self.orari() if r[0]], [
+            ("A", "09:00:00"), ("N", "09:01:30"), ("B", "09:03:00"), ("C", "14:01:30"), ("D", "14:03:00"),
+        ])
+        self.assertEqual(self.orari_squadre(), ["08:00:00", "08:55:00", "09:06:30"])
+
+    def test_insert_after_last_timed_row(self):
+        for nome in ["A", "B", "C"]:
+            self.atleta(nome, ["Palla"])
+        self.genera()
+        self.imposta_orari(stop="2")
+        self.inserisci(self.atleta("N", ["Cerchio"]), "Cerchio", 3)
+        self.assertEqual(self.orari(), [("A", "09:00:00"), ("B", "09:01:30"), ("N", "09:03:00"), ("C", "")])
+
+    def test_insert_second_apparatus_numbers_rotations(self):
+        atleta = self.atleta("Rossi", ["Palla"])
+        self.genera()
+        Esercizio.objects.create(atleta=atleta, attrezzo=self.att["Nastro"])
+        self.inserisci(atleta, "Nastro", 1)
+        self.assertEqual(self.elenco(), [("Rossi", 1, "Nastro"), ("Rossi", 2, "Palla")])
+        self.assertEqual(self.orari(), [("Rossi", ""), ("Rossi", "")])
+
+    def test_insert_rejects_invalid_choices(self):
+        atleta = self.atleta("Rossi", ["Palla"])
+        self.atleta("Verdi", ["Cerchio"])
+        self.genera(categorie=[self.allieve])
+        Esercizio.objects.create(atleta=atleta, attrezzo=self.att["Nastro"])
+        for attrezzo, posizione in [("Palla", 1), ("Cerchio", 1), ("Nastro", 0), ("Nastro", 4)]:
+            self.assertEqual(self.inserisci(atleta, attrezzo, posizione).status_code, 200)
+        self.assertEqual(self.OrdineGara.objects.count(), 2)
+        r = self.client.get(reverse("ordine_gara", args=["atleta"]))
+        self.assertEqual(r.context["form"].disponibili, {atleta.pk: [self.att["Nastro"].pk]})
+
     def test_superuser_only(self):
         self.atleta("Rossi", ["Palla"])
         self.genera()
@@ -962,6 +1040,7 @@ class OrdineGaraTests(TestCase):
         self.assertEqual(self.riordina([riga.pk]).status_code, 403)
         self.assertEqual(self.cambia(riga, "Nastro").status_code, 403)
         self.assertEqual(self.elimina(riga).status_code, 403)
+        self.assertEqual(self.inserisci(riga.atleta, "Nastro", 1).status_code, 403)
         self.assertTrue(self.OrdineGara.objects.filter(pk=riga.pk).exists())
 
 

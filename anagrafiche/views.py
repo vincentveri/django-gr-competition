@@ -17,7 +17,7 @@ from django.views.decorators.debug import sensitive_post_parameters, sensitive_v
 
 from .dropbox_storage import DropboxNonAutorizzato, flusso_oauth, scambia_codice
 from . import ordine_gara, premiazioni
-from .forms import GeneraOrdineGaraForm, OrariGaraForm, PremiazioniForm
+from .forms import AggiungiRigaForm, GeneraOrdineGaraForm, OrariGaraForm, PremiazioniForm
 from .forms import CodiceDropboxForm, AccountForm, RegistrazioneSocietaForm, AtletaForm, AtletaFormSet, AttrezzoForm, esercizio_formset_class, esercizio_squadra_formset_class, SocietaForm, SquadraForm
 from django.forms import modelformset_factory
 
@@ -512,6 +512,27 @@ def modifica_ordine_gara(request, tipo):
         raise PermissionDenied
     if tipo not in ordine_gara.TIPI:
         raise Http404
+    return _render_ordine_gara(request, tipo, AggiungiRigaForm(tipo))
+
+
+@require_POST
+@login_required
+def aggiungi_ordine_gara(request, tipo):
+    """Insert one athlete or squadra in a chosen position of the running order."""
+    if not request.user.is_superuser:
+        raise PermissionDenied
+    if tipo not in ordine_gara.TIPI:
+        raise Http404
+    with transaction.atomic():
+        form = AggiungiRigaForm(tipo, request.POST)
+        if not form.is_valid():
+            return _render_ordine_gara(request, tipo, form)
+        riga = ordine_gara.inserisci(tipo, **form.cleaned_data)
+    messages.success(request, f"Riga inserita alla posizione {riga.ordine}.")
+    return redirect('ordine_gara', tipo=tipo)
+
+
+def _render_ordine_gara(request, tipo, form):
     righe = ordine_gara.elenco(tipo).select_related(
         'attrezzo',
         'atleta__societa', 'atleta__categoria', 'atleta__livello',
@@ -527,7 +548,7 @@ def modifica_ordine_gara(request, tipo):
         if riga.attrezzo and riga.attrezzo not in scelte:  # deactivated after being assigned
             scelte.append(riga.attrezzo)
         voci.append({'riga': riga, 'partecipante': partecipante, 'scelte': scelte})
-    return render(request, 'anagrafiche/ordine_gara.html', {'tipo': tipo, 'voci': voci})
+    return render(request, 'anagrafiche/ordine_gara.html', {'tipo': tipo, 'voci': voci, 'form': form})
 
 
 def _orari_pedana(tipo):

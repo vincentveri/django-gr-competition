@@ -8,6 +8,22 @@
     <a class="btn" href="{% url 'genera_ordine_gara' %}">Genera di nuovo</a>
   </div>
 
+  {% for message in messages %}<p class="mb-4 text-success" role="status">{{ message }}</p>{% endfor %}
+
+  <form method="post" action="{% url 'aggiungi_ordine_gara' tipo %}" class="box mb-4" id="aggiungi-riga">
+    {% csrf_token %}
+    <h2 class="mb-2 font-semibold">{% if tipo == "squadra" %}Inserisci una squadra{% else %}Inserisci un'atleta{% endif %}</h2>
+    {% for error in form.non_field_errors %}
+      <p class="mb-2 text-danger" role="alert">{{ error }}</p>
+    {% endfor %}
+    <div class="grid gap-3 md:grid-cols-3">
+      {% for field in form %}<div>{% include "anagrafiche/_field.html" %}</div>{% endfor %}
+    </div>
+    <p class="mt-2 text-xs text-muted">La nuova riga prende l'orario della posizione scelta; tutto ciò che segue, individuali e squadre, slitta di un intervallo.</p>
+    <button type="submit" class="btn mt-3">Inserisci</button>
+    {{ form.disponibili|json_script:"attrezzi-disponibili" }}
+  </form>
+
   {% if voci %}
     <p class="mb-2 text-muted">Trascina le righe per riordinarle. Le modifiche vengono salvate automaticamente.</p>
     <p id="ordine-stato" class="mb-2 min-h-5" role="status"></p>

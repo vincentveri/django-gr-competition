@@ -1,11 +1,12 @@
 from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
+from django.core.validators import MaxValueValidator
 from django.db.models import Q
 from django.forms import BaseInlineFormSet, BaseModelFormSet, inlineformset_factory, modelformset_factory
 
 from .models import Atleta, Attrezzo, Categoria, Esercizio, EsercizioSquadra, Livello, Societa, Squadra
-from .ordine_gara import calcola, sovrascritte
+from .ordine_gara import TIPI, calcola, elenco, sovrascritte
 
 
 EMPTY_LABEL = "-- Seleziona"
@@ -302,6 +303,63 @@ class GeneraOrdineGaraForm(forms.Form):
                 "per le categorie e i livelli selezionati. Conferma per sovrascrivere: "
                 "le modifiche fatte a mano a queste righe andranno perse.",
             )
+        return cleaned
+
+
+class AggiungiRigaForm(forms.Form):
+    """Insert one athlete (or squadra) with one apparatus at a given position of the running order."""
+
+    partecipante = forms.ModelChoiceField(
+        queryset=None,
+        empty_label=EMPTY_LABEL,
+        widget=forms.Select(attrs={"class": "input"}),
+        error_messages={"invalid_choice": "Scelta non disponibile."},
+    )
+    attrezzo = forms.ModelChoiceField(
+        label="Attrezzo",
+        queryset=None,
+        empty_label=EMPTY_LABEL,
+        widget=forms.Select(attrs={"class": "input"}),
+    )
+    posizione = forms.IntegerField(
+        label="Posizione",
+        min_value=1,
+        widget=forms.NumberInput(attrs={"class": "input"}),
+    )
+
+    def __init__(self, tipo, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        modello, modello_esercizio, campo, ordinamento = TIPI[tipo]
+        presenti = set(elenco(tipo).values_list(f"{campo}_id", "attrezzo_id"))
+        # {participant pk: [pk of the apparatus not yet in the running order]}
+        self.disponibili = {}
+        for chi, attrezzo in modello_esercizio.objects.filter(
+            attrezzo__tipo=tipo, attrezzo__is_active=True,
+        ).values_list(f"{campo}_id", "attrezzo_id"):
+            if (chi, attrezzo) not in presenti:
+                self.disponibili.setdefault(chi, []).append(attrezzo)
+
+        scelta = self.fields["partecipante"]
+        scelta.label = "Squadra" if tipo == Attrezzo.TIPO_SQUADRA else "Atleta"
+        nomi = ("nome",) if tipo == Attrezzo.TIPO_SQUADRA else ("cognome", "nome")
+        scelta.queryset = modello.objects.filter(pk__in=self.disponibili).select_related("societa").order_by(*nomi, "pk")
+        scelta.label_from_instance = lambda p: " · ".join(
+            filter(None, [" ".join(getattr(p, n) for n in nomi), p.societa and str(p.societa)])
+        )
+        self.fields["attrezzo"].queryset = Attrezzo.objects.filter(tipo=tipo, is_active=True).order_by("nome")
+
+        ultima = elenco(tipo).count() + 1
+        posizione = self.fields["posizione"]
+        posizione.initial = posizione.max_value = ultima
+        posizione.validators.append(MaxValueValidator(ultima))
+        posizione.widget.attrs.update({"min": 1, "max": ultima})
+        posizione.help_text = f"Da 1 a {ultima}. Le righe successive scorrono di un posto."
+
+    def clean(self):
+        cleaned = super().clean()
+        partecipante, attrezzo = cleaned.get("partecipante"), cleaned.get("attrezzo")
+        if partecipante and attrezzo and attrezzo.pk not in self.disponibili[partecipante.pk]:
+            self.add_error("attrezzo", "Attrezzo non previsto o già presente nell'ordine di gara.")
         return cleaned
 
 

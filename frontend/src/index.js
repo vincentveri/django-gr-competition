@@ -1,8 +1,11 @@
 import "./main.css";
-import { initOrdineGara } from "./ordine-gara";
+import { initAggiungiRiga, initOrdineGara } from "./ordine-gara";
 
 const ordineGara = document.getElementById("ordine-gara");
 if (ordineGara) initOrdineGara(ordineGara);
+
+const aggiungiRiga = document.getElementById("aggiungi-riga");
+if (aggiungiRiga) initAggiungiRiga(aggiungiRiga);
 
 const root = document.documentElement;
 

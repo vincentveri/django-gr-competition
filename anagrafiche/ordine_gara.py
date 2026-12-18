@@ -115,6 +115,12 @@ def _secondi(testo):
     return ore * 3600 + minuti * 60 + secondi
 
 
+def _orario(secondi):
+    """The hh:mm:ss of a number of seconds, wrapping after (or before) midnight."""
+    secondi %= 86400
+    return f"{secondi // 3600:02}:{secondi // 60 % 60:02}:{secondi % 60:02}"
+
+
 def _orario_pedana(orario):
     """One hour before the given hh:mm:ss orario (wrapping before midnight), or None without one."""
     if not orario:
@@ -154,8 +160,7 @@ def ricalcola_orari(tipo):
             inizio, durata = _secondi(intervallo.inizio), _secondi(intervallo.durata)
             prima = intervallo.riga_inizio or 1
             for indice, riga in enumerate(righe[prima - 1:intervallo.stop]):
-                totale = (inizio + indice * durata) % 86400  # wraps after midnight
-                riga.orario = f"{totale // 3600:02}:{totale // 60 % 60:02}:{totale % 60:02}"
+                riga.orario = _orario(inizio + indice * durata)
         if con_pedana:
             for riga in righe:
                 riga.orario_pedana = _orario_pedana(riga.orario)
@@ -182,6 +187,117 @@ def azzera_orari(tipo):
     """Remove start time, duration and stop counter of one list, and the times of its rows."""
     OrarioGara.objects.filter(tipo=tipo).delete()
     elenco(tipo).update(orario="", orario_pedana=None)
+
+
+def _segmenti(tipo):
+    """The OrarioGara of a list as non-overlapping ranges, i.e. with the newer ones already applied.
+
+    `prima` and `ultima` are row numbers (`ultima` is None when open ended), `inizio` is the time
+    of row `prima` and `fonte` the pk of the OrarioGara the range comes from.
+    """
+    intervalli = list(OrarioGara.objects.filter(tipo=tipo).order_by("pk"))
+    tagli = {i.riga_inizio or 1 for i in intervalli} | {i.stop + 1 for i in intervalli if i.stop}
+    tagli = sorted(tagli)
+    segmenti = []
+    for prima, successiva in zip(tagli, tagli[1:] + [None]):
+        validi = [i for i in intervalli if (i.riga_inizio or 1) <= prima and (not i.stop or prima <= i.stop)]
+        if validi:
+            intervallo = validi[-1]
+            durata = _secondi(intervallo.durata)
+            segmenti.append({
+                "prima": prima,
+                "ultima": successiva - 1 if successiva else None,
+                "inizio": _secondi(intervallo.inizio) + (prima - (intervallo.riga_inizio or 1)) * durata,
+                "durata": durata,
+                "fonte": intervallo.pk,
+            })
+    return segmenti
+
+
+def _ritarda(segmento, da, ritardo):
+    """Delay by `ritardo` seconds the rows of a range performing at `da` or later, splitting it if needed."""
+    salta = max(0, -((segmento["inizio"] - da) // segmento["durata"]))  # rows performing before `da`
+    taglio = segmento["prima"] + salta
+    if segmento["ultima"] is not None and taglio > segmento["ultima"]:
+        return [segmento]
+    dopo = {**segmento, "prima": taglio, "inizio": segmento["inizio"] + salta * segmento["durata"] + ritardo}
+    return [{**segmento, "ultima": taglio - 1}, dopo] if salta else [dopo]
+
+
+def _salva_segmenti(tipo, segmenti):
+    """Replace the OrarioGara of a list with the given ranges."""
+    OrarioGara.objects.filter(tipo=tipo).delete()
+    # Created in the order of the ranges they come from: the newest one prefills the form.
+    for s in sorted(segmenti, key=lambda s: (s["fonte"], s["prima"])):
+        OrarioGara.objects.create(
+            tipo=tipo,
+            inizio=_orario(s["inizio"]),
+            durata=_orario(s["durata"]),
+            riga_inizio=s["prima"] if s["prima"] > 1 else None,
+            stop=s["ultima"],
+        )
+
+
+def _fai_spazio(tipo, posizione):
+    """Update the OrarioGara of both lists to make room for a new row at `posizione` of the `tipo` list.
+
+    The new row takes the time of the row now at that position (or follows the previous one), and
+    everything performing from then on, individuals and squadre alike, is delayed by one durata.
+    """
+    segmenti = {t: _segmenti(t) for t in TIPI}
+
+    def copre(riga):
+        return next((
+            s for s in segmenti[tipo]
+            if s["prima"] <= riga and (s["ultima"] is None or riga <= s["ultima"])
+        ), None)
+
+    # The range the new row belongs to: without one, it gets no time and nothing is delayed.
+    proprio = copre(posizione) or copre(posizione - 1)
+    if proprio:
+        da = proprio["inizio"] + (posizione - proprio["prima"]) * proprio["durata"]
+
+    for t, originali in segmenti.items():
+        nuovi = []
+        for segmento in originali:
+            if segmento is proprio:
+                # One row longer: the rows after the new one move down, and so get later times.
+                ultima = segmento["ultima"]
+                nuovi.append({**segmento, "ultima": None if ultima is None else ultima + 1})
+                continue
+            for parte in _ritarda(segmento, da, proprio["durata"]) if proprio else [segmento]:
+                if t == tipo and parte["prima"] >= posizione:
+                    ultima = parte["ultima"]
+                    parte = {**parte, "prima": parte["prima"] + 1, "ultima": None if ultima is None else ultima + 1}
+                nuovi.append(parte)
+        if nuovi != originali:
+            _salva_segmenti(t, nuovi)
+
+
+@transaction.atomic
+def inserisci(tipo, partecipante, attrezzo, posizione):
+    """Insert one athlete or squadra, with an apparatus, at `posizione` (1-based) of the running order.
+
+    The following rows move down by one and the times of both lists are recalculated.
+    """
+    campo = TIPI[tipo][2]
+    righe = list(elenco(tipo).select_for_update())
+    posizione = min(posizione, len(righe) + 1)
+    _fai_spazio(tipo, posizione)
+
+    nuova = OrdineGara(attrezzo=attrezzo, **{campo: partecipante})
+    righe.insert(posizione - 1, nuova)
+    rotazione = 0
+    for ordine, riga in enumerate(righe, start=1):
+        riga.ordine = ordine
+        if getattr(riga, f"{campo}_id") == partecipante.pk:
+            rotazione += 1
+            riga.rotazione = rotazione
+    nuova.save()
+    OrdineGara.objects.bulk_update([r for r in righe if r is not nuova], ["ordine", "rotazione"])
+    for t in TIPI:
+        ricalcola_orari(t)
+    return nuova
 
 
 def sovrascritte(tipo, categorie, livelli, righe):

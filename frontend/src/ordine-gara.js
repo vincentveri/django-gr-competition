@@ -1,5 +1,23 @@
 import Sortable from "sortablejs";
 
+// Insert form: offer only the apparatus available for the chosen athlete or squadra.
+export function initAggiungiRiga(form) {
+  const available = JSON.parse(document.getElementById("attrezzi-disponibili").textContent);
+  const { partecipante, attrezzo } = form.elements;
+  const options = [...attrezzo.options];
+
+  function filter() {
+    const ids = (available[partecipante.value] || []).map(String);
+    const selected = attrezzo.value;
+    attrezzo.replaceChildren(...options.filter((o) => !o.value || ids.includes(o.value)));
+    // With a single apparatus there is nothing to choose.
+    attrezzo.value = ids.length === 1 ? ids[0] : ids.includes(selected) ? selected : "";
+  }
+
+  partecipante.addEventListener("change", filter);
+  filter();
+}
+
 // Running order page: drag & drop rows and change the apparatus, saving each change immediately.
 export function initOrdineGara(container) {
   const body = container.querySelector("tbody");
