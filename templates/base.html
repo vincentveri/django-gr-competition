@@ -67,6 +67,7 @@
             <li><a href="{% url 'report_atleti' %}" class="menu-link{% if current == 'report_atleti' %} is-active{% endif %}">Report atleti</a></li>
             <li><a href="{% url 'report_squadre' %}" class="menu-link{% if current == 'report_squadre' %} is-active{% endif %}">Report squadre</a></li>
             <li><a href="{% url 'genera_ordine_gara' %}" class="menu-link{% if current == 'genera_ordine_gara' or current == 'ordine_gara' %} is-active{% endif %}">Ordine di gara</a></li>
+            <li><a href="{% url 'punteggi' %}" class="menu-link{% if current == 'punteggi' %} is-active{% endif %}">Punteggi</a></li>
             <li><a href="{% url 'report_premiazioni' %}" class="menu-link{% if current == 'report_premiazioni' %} is-active{% endif %}">Premiazioni</a></li>
             <li><a href="{% url 'autorizza_dropbox' %}" class="menu-link{% if current == 'autorizza_dropbox' %} is-active{% endif %}">Dropbox</a></li>
             {% endif %}

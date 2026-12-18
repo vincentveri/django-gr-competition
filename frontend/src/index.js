@@ -1,9 +1,13 @@
 import "./main.css";
 import { initAudio } from "./audio";
 import { initAggiungiRiga, initOrdineGara } from "./ordine-gara";
+import { initPunteggi } from "./punteggi";
 
 const ordineGara = document.getElementById("ordine-gara");
 if (ordineGara) initOrdineGara(ordineGara);
+
+const punteggi = document.getElementById("punteggi");
+if (punteggi) initPunteggi(punteggi);
 
 const aggiungiRiga = document.getElementById("aggiungi-riga");
 if (aggiungiRiga) initAggiungiRiga(aggiungiRiga);

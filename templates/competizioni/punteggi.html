@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+
+{% block title %}Punteggi · GR Competition{% endblock %}
+
+{% block content %}
+  <h1 class="mb-4">Punteggi</h1>
+
+  {% if voci %}
+    <p class="mb-2 text-muted">Totale = Difficoltà + (10 − Artistico) + (10 − Esecuzione) − Penalità. I valori vengono salvati automaticamente.</p>
+    <p id="punteggi-stato" class="sticky top-13 z-10 mb-2 min-h-5 bg-background" role="status"></p>
+    <div class="box overflow-x-auto p-0" id="punteggi" data-csrf="{{ csrf_token }}">
+      <table class="w-full border-collapse text-left">
+        <thead class="border-b border-line bg-background text-muted">
+          <tr>
+            <th class="px-2 py-1 font-medium">#</th>
+            <th class="px-2 py-1 font-medium">Orario gara</th>
+            <th class="px-2 py-1 font-medium">Attrezzo</th>
+            <th class="px-2 py-1 font-medium">Atleta / Squadra</th>
+            <th class="px-2 py-1 font-medium">Società</th>
+            <th class="px-2 py-1 font-medium">Categoria</th>
+            <th class="px-2 py-1 font-medium">Livello</th>
+            <th class="px-2 py-1 font-medium">Esecuzione</th>
+            <th class="px-2 py-1 font-medium">Difficoltà</th>
+            <th class="px-2 py-1 font-medium">Artistico</th>
+            <th class="px-2 py-1 font-medium">Penalità</th>
+            <th class="px-2 py-1 font-medium">Totale</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for voce in voci %}
+            {% with p=voce.partecipante riga=voce.riga voto=voce.punteggio %}
+            <tr class="border-b border-line odd:bg-surface even:bg-background" data-url="{% url 'salva_punteggio' riga.pk %}">
+              <td class="px-2 py-1 tabular-nums">{{ forloop.counter }}</td>
+              <td class="px-2 py-1 tabular-nums">{{ riga.orario }}</td>
+              <td class="px-2 py-1">{{ riga.attrezzo|default_if_none:"" }}</td>
+              <td class="px-2 py-1">{{ p }}</td>
+              <td class="px-2 py-1">{{ p.societa|default_if_none:"" }}</td>
+              <td class="px-2 py-1">{{ p.categoria|default_if_none:"" }}</td>
+              <td class="px-2 py-1">{{ p.livello|default_if_none:"" }}</td>
+              <td class="px-2 py-1"><input type="text" inputmode="decimal" autocomplete="off" class="input w-20 tabular-nums" name="esecuzione" value="{{ voto.esecuzione|default_if_none:'' }}" aria-label="Esecuzione di {{ p }}, {{ riga.attrezzo|default_if_none:'' }}"></td>
+              <td class="px-2 py-1"><input type="text" inputmode="decimal" autocomplete="off" class="input w-20 tabular-nums" name="difficolta" value="{{ voto.difficolta|default_if_none:'' }}" aria-label="Difficoltà di {{ p }}, {{ riga.attrezzo|default_if_none:'' }}"></td>
+              <td class="px-2 py-1"><input type="text" inputmode="decimal" autocomplete="off" class="input w-20 tabular-nums" name="artistico" value="{{ voto.artistico|default_if_none:'' }}" aria-label="Artistico di {{ p }}, {{ riga.attrezzo|default_if_none:'' }}"></td>
+              <td class="px-2 py-1"><input type="text" inputmode="decimal" autocomplete="off" class="input w-20 tabular-nums" name="penalita" value="{{ voto.penalita|default_if_none:'' }}" aria-label="Penalità di {{ p }}, {{ riga.attrezzo|default_if_none:'' }}"></td>
+              <td class="px-2 py-1"><input type="text" class="input w-24 font-semibold tabular-nums" name="totale" value="{{ voto.totale|default_if_none:'' }}" readonly tabindex="-1" aria-label="Totale di {{ p }}, {{ riga.attrezzo|default_if_none:'' }}"></td>
+            </tr>
+            {% endwith %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="text-muted">L'ordine di gara non è ancora disponibile.</p>
+  {% endif %}
+{% endblock %}

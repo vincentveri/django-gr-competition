@@ -7,7 +7,7 @@ from django.core.exceptions import PermissionDenied
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.db.models import Case, Prefetch, Value, When
+from django.db.models import Prefetch
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -637,15 +637,13 @@ def svuota_ordine_gara(request):
 def elenco_ordine_gara(request):
     """Read-only running order for every logged-in user: individuali and squadre by orario di gara."""
     righe = (
-        OrdineGara.objects
+        ordine_gara.per_orario()
         .select_related(
             'attrezzo',
             'atleta__societa', 'atleta__categoria', 'atleta__livello',
             'squadra__societa', 'squadra__categoria', 'squadra__livello',
         )
         .prefetch_related(Prefetch('squadra__atleti', queryset=Atleta.objects.order_by('cognome', 'nome')))
-        # Rows without a time yet go last.
-        .order_by(Case(When(orario='', then=Value(1)), default=Value(0)), 'orario', 'ordine', 'pk')
     )
     voci = [{'riga': riga, 'partecipante': riga.atleta or riga.squadra} for riga in righe]
     if request.user.is_superuser:

@@ -42,9 +42,9 @@ python manage.py shell
 Two Django apps under the project config in `core/`:
 
 - **`anagrafiche/`** — the active app. Manages registries: societies (`Societa`), athletes (`Atleta`), categories (`Categoria`), bands (`Fascia`), levels (`Livello`), equipment (`Attrezzo`), and competitions (`Competizione`).
-- **`competizioni/`** — stub app, no models or views yet. Intended to handle competition-specific workflows.
+- **`competizioni/`** — competition-specific workflows: scores (`Punteggio`, one-to-one with `OrdineGara`) entered on `/punteggi/`, saved via AJAX.
 
-Root URLs (`core/urls.py`) mount `anagrafiche.urls` at `/`.
+Root URLs (`core/urls.py`) mount `anagrafiche.urls` and `competizioni.urls` at `/`.
 
 Templates live in `templates/` (project-level), not inside app directories. The base template (`templates/base.html`) uses **Tailwind CSS v4** (built with webpack, see Frontend below).
 

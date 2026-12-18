@@ -15,7 +15,7 @@ import re
 from datetime import time
 
 from django.db import transaction
-from django.db.models import F, Prefetch, Q
+from django.db.models import Case, F, Prefetch, Q, Value, When
 
 from .models import Atleta, Attrezzo, Esercizio, EsercizioSquadra, OrarioGara, OrdineGara, Squadra
 
@@ -108,6 +108,11 @@ def elenco(tipo):
     """The saved running order of athletes or of squadre."""
     campo = TIPI[tipo][2]
     return OrdineGara.objects.filter(**{f"{campo}__isnull": False})
+
+
+def per_orario():
+    """The rows of both lists by orario di gara; the rows without a time yet go last."""
+    return OrdineGara.objects.order_by(Case(When(orario="", then=Value(1)), default=Value(0)), "orario", "ordine", "pk")
 
 
 def _secondi(testo):
