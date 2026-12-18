@@ -11,6 +11,7 @@ from django.views.decorators.http import require_POST
 from anagrafiche import ordine_gara
 from anagrafiche.models import OrdineGara
 
+from .classifiche import classifiche
 from .forms import PunteggioForm
 from .models import Punteggio
 
@@ -35,6 +36,14 @@ def punteggi(request):
         for riga in righe
     ]
     return render(request, "competizioni/punteggi.html", {"voci": voci})
+
+
+@login_required
+def lista_classifiche(request):
+    """Superusers see the rankings, one tab for each livello."""
+    if not request.user.is_superuser:
+        raise PermissionDenied
+    return render(request, "competizioni/classifiche.html", {"livelli": classifiche()})
 
 
 @require_POST

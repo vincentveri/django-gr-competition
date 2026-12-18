@@ -1,10 +1,10 @@
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from anagrafiche.models import Atleta, OrdineGara
+from anagrafiche.models import Atleta, Attrezzo, Categoria, Livello, OrdineGara
 
 from .models import Punteggio
 
@@ -65,3 +65,57 @@ class PunteggiTests(TestCase):
         self.client.force_login(get_user_model().objects.create_user("u", password="x"))
         self.assertEqual(self.client.get(reverse("punteggi")).status_code, 403)
         self.assertEqual(self.salva().status_code, 403)
+
+
+# The page has its own static files: don't require them in the collectstatic manifest.
+@override_settings(STORAGES={"staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"}})
+class ClassificheTests(TestCase):
+    def setUp(self):
+        self.client.force_login(get_user_model().objects.create_superuser("admin", "admin@example.com", "x"))
+        self.url = reverse("classifiche")
+        self.base = Livello.objects.create(nome="Base")
+        self.oro = Livello.objects.create(nome="Oro")
+        self.allieve = Categoria.objects.create(nome="Allieve 1")
+        self.palla = Attrezzo.objects.create(nome="Palla")
+        self.nastro = Attrezzo.objects.create(nome="Nastro")
+
+    def voto(self, cognome, difficolta, livello=None, attrezzo=None):
+        atleta = Atleta.objects.create(
+            nome="A", cognome=cognome, categoria=self.allieve, livello=livello or self.base,
+        )
+        riga = OrdineGara.objects.create(ordine=1, atleta=atleta, attrezzo=attrezzo or self.palla)
+        # With artistico and esecuzione at 10 the totale equals difficolta.
+        return Punteggio.objects.create(ordine_gara=riga, difficolta=difficolta, artistico=10, esecuzione=10)
+
+    def test_positions_by_totale_with_ties(self):
+        for cognome, difficolta in [("D", 1), ("B", 8), ("A", 9), ("C", 8), ("E", 0)]:
+            self.voto(cognome, difficolta)
+        r = self.client.get(self.url)
+        voci = r.context["livelli"][0]["categorie"][0]["classifiche"][0]["voci"]
+        self.assertEqual(
+            [(v["posizione"], v["partecipante"].cognome) for v in voci],
+            [(1, "A"), (2, "B"), (2, "C"), (4, "D"), (5, "E")],
+        )
+        self.assertContains(r, 'class="posto-1"', count=1)
+        self.assertContains(r, 'class="posto-2"', count=2)
+        self.assertNotContains(r, 'class="posto-3"')
+
+    def test_grouped_by_livello_categoria_and_attrezzo(self):
+        self.voto("A", 5, livello=self.oro)
+        self.voto("B", 5, attrezzo=self.nastro)
+        self.voto("C", 5)
+        livelli = self.client.get(self.url).context["livelli"]
+        self.assertEqual([g["livello"] for g in livelli], [self.base, self.oro])
+        self.assertEqual(
+            [c["attrezzo"] for c in livelli[0]["categorie"][0]["classifiche"]], [self.nastro, self.palla],
+        )
+
+    def test_incomplete_scores_are_not_ranked(self):
+        punteggio = self.voto("A", 5)
+        punteggio.esecuzione = None
+        punteggio.save()
+        self.assertContains(self.client.get(self.url), "Nessun punteggio disponibile.")
+
+    def test_superusers_only(self):
+        self.client.force_login(get_user_model().objects.create_user("u", password="x"))
+        self.assertEqual(self.client.get(self.url).status_code, 403)

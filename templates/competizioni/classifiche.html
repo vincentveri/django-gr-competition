@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Classifiche · GR Competition{% endblock %}
+
+{% block head %}<link rel="stylesheet" href="{% static 'core/classifiche.css' %}">{% endblock %}
+
+{% block content %}
+  <h1 class="mb-4">Classifiche</h1>
+
+  {% if livelli %}
+    <div class="classifiche">
+      <ul class="nav nav-tabs mb-4" role="tablist">
+        {% for gruppo in livelli %}
+          <li class="nav-item" role="presentation">
+            <button type="button" class="nav-link{% if forloop.first %} active{% endif %}" id="tab-{{ forloop.counter }}"
+                    data-bs-toggle="tab" data-bs-target="#livello-{{ forloop.counter }}" role="tab"
+                    aria-controls="livello-{{ forloop.counter }}" aria-selected="{{ forloop.first|yesno:'true,false' }}">
+              {{ gruppo.livello|default_if_none:"Senza livello" }}
+            </button>
+          </li>
+        {% endfor %}
+      </ul>
+
+      <div class="tab-content">
+        {% for gruppo in livelli %}
+          <div class="tab-pane fade{% if forloop.first %} show active{% endif %}" id="livello-{{ forloop.counter }}"
+               role="tabpanel" aria-labelledby="tab-{{ forloop.counter }}" tabindex="0">
+            {% for sezione in gruppo.categorie %}
+              <section class="mb-6">
+                <h2 class="mb-3 text-lg font-semibold">{{ sezione.categoria|default_if_none:"Senza categoria" }}</h2>
+                {% for classifica in sezione.classifiche %}
+                  <div class="box mb-4 overflow-x-auto p-0">
+                    <table class="table table-hover align-middle mb-0">
+                      <caption class="caption-top px-2 font-semibold">
+                        {{ classifica.attrezzo|default_if_none:"Senza attrezzo" }} · {% if classifica.tipo == "squadra" %}Squadre{% else %}Individuali{% endif %}
+                      </caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">Posizione</th>
+                          <th scope="col">{% if classifica.tipo == "squadra" %}Squadra{% else %}Atleta{% endif %}</th>
+                          <th scope="col">Società</th>
+                          <th scope="col" class="text-end">Esecuzione</th>
+                          <th scope="col" class="text-end">Difficoltà</th>
+                          <th scope="col" class="text-end">Artistico</th>
+                          <th scope="col" class="text-end">Penalità</th>
+                          <th scope="col" class="text-end">Totale</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {% for voce in classifica.voci %}
+                          {% with voto=voce.punteggio %}
+                          <tr{% if voce.posizione <= 3 %} class="posto-{{ voce.posizione }}"{% endif %}>
+                            <td class="tabular-nums">{% if voce.posizione == 1 %}🥇 {% elif voce.posizione == 2 %}🥈 {% elif voce.posizione == 3 %}🥉 {% endif %}{{ voce.posizione }}°</td>
+                            <td>{{ voce.partecipante }}</td>
+                            <td>{{ voce.partecipante.societa|default_if_none:"" }}</td>
+                            <td class="text-end tabular-nums">{{ voto.esecuzione }}</td>
+                            <td class="text-end tabular-nums">{{ voto.difficolta }}</td>
+                            <td class="text-end tabular-nums">{{ voto.artistico }}</td>
+                            <td class="text-end tabular-nums">{{ voto.penalita|default_if_none:"" }}</td>
+                            <td class="text-end tabular-nums font-semibold">{{ voto.totale }}</td>
+                          </tr>
+                          {% endwith %}
+                        {% endfor %}
+                      </tbody>
+                    </table>
+                  </div>
+                {% endfor %}
+              </section>
+            {% endfor %}
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  {% else %}
+    <p class="text-muted">Nessun punteggio disponibile.</p>
+  {% endif %}
+{% endblock %}
+
+{% block scripts %}<script src="{% static 'core/classifiche.js' %}"></script>{% endblock %}

@@ -42,7 +42,7 @@ python manage.py shell
 Two Django apps under the project config in `core/`:
 
 - **`anagrafiche/`** — the active app. Manages registries: societies (`Societa`), athletes (`Atleta`), categories (`Categoria`), bands (`Fascia`), levels (`Livello`), equipment (`Attrezzo`), and competitions (`Competizione`).
-- **`competizioni/`** — competition-specific workflows: scores (`Punteggio`, one-to-one with `OrdineGara`) entered on `/punteggi/`, saved via AJAX.
+- **`competizioni/`** — competition-specific workflows: scores (`Punteggio`, one-to-one with `OrdineGara`) entered on `/punteggi/`, saved via AJAX; rankings by totale on `/classifiche/`.
 
 Root URLs (`core/urls.py`) mount `anagrafiche.urls` and `competizioni.urls` at `/`.
 
@@ -53,6 +53,7 @@ Views are function-based. No class-based views or REST API — this is a server-
 ## Frontend
 
 - Sources in `frontend/src/` (`main.css` = Tailwind + theme, `index.js` = entry: theme toggle and mobile sidebar). Webpack (`webpack.config.js`, `postcss.config.js`) outputs `static/dist/main.css` and `main.js`, which `base.html` loads. `static/dist/` and `node_modules/` are git-ignored: run `npm run build` before serving.
+- `/classifiche/` alone also loads Bootstrap tabs and tables (`frontend/src/classifiche.scss`, a separate webpack entry, mapped to the palette). Don't import all of Bootstrap: it would restyle the Tailwind pages.
 - Tailwind scans `templates/` for classes (`@source` in `main.css`), so rebuild after adding new classes.
 - **Palette is fixed** (documented at the top of `main.css`): Tailwind's default colors are removed; use only semantic utilities `primary`, `on-primary`, `background`, `surface`, `line`, `text`, `muted`, `success`, `warning`, `danger`. Never use raw hex or other Tailwind colors. Reusable component classes: `.box`, `.label`, `.input`, `.btn`, `.menu-label`, `.menu-link`.
 - Dark mode: `<html data-theme="light|dark">`, set before paint by an inline script in `base.html` and persisted in `localStorage`. Palette variables (`--gr-*`) swap per theme, so components need no `dark:` variants.
