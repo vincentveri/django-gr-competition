@@ -1,4 +1,5 @@
 import "./main.css";
+import { initAudio } from "./audio";
 import { initAggiungiRiga, initOrdineGara } from "./ordine-gara";
 
 const ordineGara = document.getElementById("ordine-gara");
@@ -6,6 +7,9 @@ if (ordineGara) initOrdineGara(ordineGara);
 
 const aggiungiRiga = document.getElementById("aggiungi-riga");
 if (aggiungiRiga) initAggiungiRiga(aggiungiRiga);
+
+const audioButtons = document.querySelectorAll("button[data-audio]");
+if (audioButtons.length) initAudio(audioButtons);
 
 const root = document.documentElement;
 

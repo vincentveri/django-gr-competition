@@ -21,7 +21,7 @@ from .forms import AggiungiRigaForm, GeneraOrdineGaraForm, OrariGaraForm, Premia
 from .forms import CodiceDropboxForm, AccountForm, RegistrazioneSocietaForm, AtletaForm, AtletaFormSet, AttrezzoForm, esercizio_formset_class, esercizio_squadra_formset_class, SocietaForm, SquadraForm
 from django.forms import modelformset_factory
 
-from .models import Atleta, Attrezzo, DropboxToken, EsercizioSquadra, OrarioGara, OrdineGara, Profilo, Societa, Squadra
+from .models import Atleta, Attrezzo, DropboxToken, Esercizio, EsercizioSquadra, OrarioGara, OrdineGara, Profilo, Societa, Squadra
 
 
 logger = logging.getLogger(__name__)
@@ -648,7 +648,35 @@ def elenco_ordine_gara(request):
         .order_by(Case(When(orario='', then=Value(1)), default=Value(0)), 'orario', 'ordine', 'pk')
     )
     voci = [{'riga': riga, 'partecipante': riga.atleta or riga.squadra} for riga in righe]
+    if request.user.is_superuser:
+        con_musica = {
+            campo: set(modello.objects.exclude(audio='').exclude(audio=None).values_list(f'{campo}_id', 'attrezzo_id'))
+            for campo, modello in [('atleta', Esercizio), ('squadra', EsercizioSquadra)]
+        }
+        for voce in voci:
+            riga = voce['riga']
+            campo = 'atleta' if riga.atleta_id else 'squadra'
+            voce['musica'] = (getattr(riga, f'{campo}_id'), riga.attrezzo_id) in con_musica[campo]
     return render(request, 'anagrafiche/elenco_ordine_gara.html', {'voci': voci})
+
+
+@login_required
+def audio_ordine_gara(request, pk):
+    """Redirect to the music of one row of the running order (superusers only).
+
+    The file URL is asked to the storage only when played: with Dropbox each one is an API call.
+    """
+    if not request.user.is_superuser:
+        raise PermissionDenied
+    riga = get_object_or_404(OrdineGara, pk=pk)
+    modello, campo = (Esercizio, 'atleta') if riga.atleta_id else (EsercizioSquadra, 'squadra')
+    esercizio = modello.objects.filter(
+        attrezzo_id=riga.attrezzo_id, **{f'{campo}_id': getattr(riga, f'{campo}_id')},
+    ).first()
+    url = esercizio.audio.url if esercizio and esercizio.audio else ''
+    if not url:
+        raise Http404("Musica non disponibile.")
+    return redirect(url)
 
 
 @login_required

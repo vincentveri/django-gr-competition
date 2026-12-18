@@ -1072,6 +1072,29 @@ class ElencoOrdineGaraTests(TestCase):
             self.assertContains(r, testo)
 
 
+    def test_music_button_for_superusers_only(self):
+        attrezzo = Attrezzo.objects.create(nome="Palla")
+        atleta = Atleta.objects.create(nome="Anna", cognome="Rossi")
+        muta = Atleta.objects.create(nome="Bea", cognome="Verdi")
+        Esercizio.objects.create(atleta=atleta, attrezzo=attrezzo, audio="esercizi/audio/1/brano.mp3")
+        Esercizio.objects.create(atleta=muta, attrezzo=attrezzo)
+        riga = self.OrdineGara.objects.create(ordine=1, atleta=atleta, attrezzo=attrezzo)
+        senza = self.OrdineGara.objects.create(ordine=2, atleta=muta, attrezzo=attrezzo)
+        url = reverse("audio_ordine_gara", args=[riga.pk])
+
+        login_con_societa(self.client)
+        self.assertNotContains(self.client.get(self.url), "data-audio")
+        self.assertEqual(self.client.get(url).status_code, 403)
+
+        self.client.force_login(get_user_model().objects.create_superuser("capo", "capo@example.com", "x"))
+        r = self.client.get(self.url)
+        self.assertContains(r, f'data-audio="{url}"')
+        self.assertContains(r, "data-audio=", count=1)
+        with patch.object(Esercizio.audio.field.storage, "url", return_value="https://files.example/brano.mp3"):
+            self.assertRedirects(self.client.get(url), "https://files.example/brano.mp3", fetch_redirect_response=False)
+        self.assertEqual(self.client.get(reverse("audio_ordine_gara", args=[senza.pk])).status_code, 404)
+
+
 class PremiazioniTests(TestCase):
     def setUp(self):
         from .models import Categoria, Livello, OrdineGara
