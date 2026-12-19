@@ -30,6 +30,11 @@ def _senza_anni(categoria):
     return re.sub(r"\s*\([^)]*\d{4}[^)]*\)", "", str(categoria or ""))
 
 
+def _livello_breve(livello):
+    """Shorten the leading "Promo", e.g. "Promo Base" -> "P. Base"."""
+    return re.sub(r"(?i)^\s*promo\s+", "P. ", str(livello or ""))
+
+
 def _partecipante(voce):
     p = voce["partecipante"]
     if not voce["riga"].squadra_id:
@@ -76,7 +81,7 @@ def genera(voci):
             _partecipante(voce),
             _cella(p.societa),
             _cella(_senza_anni(p.categoria)),
-            _cella(p.livello),
+            _cella(_livello_breve(p.livello)),
         ])
 
     prima, dopo = righe[:POSIZIONE_PREMIAZIONI], righe[POSIZIONE_PREMIAZIONI:]

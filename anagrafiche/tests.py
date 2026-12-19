@@ -1116,6 +1116,14 @@ class ElencoOrdineGaraTests(TestCase):
         self.assertEqual(_senza_anni(None), "")
 
 
+    def test_pdf_short_promo_level(self):
+        from .ordine_gara_pdf import _livello_breve
+
+        self.assertEqual(_livello_breve("Promo Base"), "P. Base")
+        self.assertEqual(_livello_breve("Silver"), "Silver")
+        self.assertEqual(_livello_breve(None), "")
+
+
 class PremiazioniTests(TestCase):
     def setUp(self):
         from .models import Categoria, Livello, OrdineGara
