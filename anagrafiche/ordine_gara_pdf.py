@@ -1,4 +1,5 @@
 """Compact PDF of the public running order (athletes and squadre)."""
+import re
 from io import BytesIO
 from xml.sax.saxutils import escape
 
@@ -22,6 +23,11 @@ TESTO = ParagraphStyle("testo", fontName="Helvetica", fontSize=7.5, leading=9)
 
 def _cella(valore):
     return Paragraph(escape(str(valore or "")), TESTO)
+
+
+def _senza_anni(categoria):
+    """The name without the years in parentheses, e.g. "Allieve 1 (2018-2017)" -> "Allieve 1"."""
+    return re.sub(r"\s*\([^)]*\d{4}[^)]*\)", "", str(categoria or ""))
 
 
 def _partecipante(voce):
@@ -69,7 +75,7 @@ def genera(voci):
             _cella(riga.attrezzo),
             _partecipante(voce),
             _cella(p.societa),
-            _cella(p.categoria),
+            _cella(_senza_anni(p.categoria)),
             _cella(p.livello),
         ])
 

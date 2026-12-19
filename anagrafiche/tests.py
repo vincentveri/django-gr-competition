@@ -1108,6 +1108,14 @@ class ElencoOrdineGaraTests(TestCase):
         self.assertContains(self.client.get(self.url), url)
 
 
+    def test_pdf_categories_without_years(self):
+        from .ordine_gara_pdf import _senza_anni
+
+        self.assertEqual(_senza_anni("Allieve 1 (2018-2017)"), "Allieve 1")
+        self.assertEqual(_senza_anni("Senior 2 (2009-prec.)"), "Senior 2")
+        self.assertEqual(_senza_anni(None), "")
+
+
 class PremiazioniTests(TestCase):
     def setUp(self):
         from .models import Categoria, Livello, OrdineGara
