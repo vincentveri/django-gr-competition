@@ -1095,6 +1095,19 @@ class ElencoOrdineGaraTests(TestCase):
         self.assertEqual(self.client.get(reverse("audio_ordine_gara", args=[senza.pk])).status_code, 404)
 
 
+    def test_pdf(self):
+        url = reverse("pdf_ordine_gara")
+        self.assertEqual(self.client.get(url).status_code, 302)  # login required
+        login_con_societa(self.client)
+        squadra = Squadra.objects.create(nome="Stelle & <Lune>")
+        squadra.atleti.add(Atleta.objects.create(nome="Anna", cognome="Rossi"))
+        self.OrdineGara.objects.create(ordine=1, squadra=squadra, orario="09:00:00")
+        r = self.client.get(url)
+        self.assertEqual(r["Content-Type"], "application/pdf")
+        self.assertTrue(r.content.startswith(b"%PDF"))
+        self.assertContains(self.client.get(self.url), url)
+
+
 class PremiazioniTests(TestCase):
     def setUp(self):
         from .models import Categoria, Livello, OrdineGara

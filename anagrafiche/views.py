@@ -8,7 +8,7 @@ from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import Prefetch
-from django.http import Http404, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
@@ -16,7 +16,7 @@ from django.views.decorators.http import require_POST
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 
 from .dropbox_storage import DropboxNonAutorizzato, flusso_oauth, scambia_codice
-from . import ordine_gara, premiazioni
+from . import ordine_gara, ordine_gara_pdf, premiazioni
 from .forms import AggiungiRigaForm, GeneraOrdineGaraForm, OrariGaraForm, PremiazioniForm
 from .forms import CodiceDropboxForm, AccountForm, RegistrazioneSocietaForm, AtletaForm, AtletaFormSet, AttrezzoForm, esercizio_formset_class, esercizio_squadra_formset_class, SocietaForm, SquadraForm
 from django.forms import modelformset_factory
@@ -633,9 +633,8 @@ def svuota_ordine_gara(request):
     return redirect('genera_ordine_gara')
 
 
-@login_required
-def elenco_ordine_gara(request):
-    """Read-only running order for every logged-in user: individuali and squadre by orario di gara."""
+def _voci_ordine_gara():
+    """The rows of both lists by orario di gara, each with its athlete or squadra."""
     righe = (
         ordine_gara.per_orario()
         .select_related(
@@ -645,7 +644,13 @@ def elenco_ordine_gara(request):
         )
         .prefetch_related(Prefetch('squadra__atleti', queryset=Atleta.objects.order_by('cognome', 'nome')))
     )
-    voci = [{'riga': riga, 'partecipante': riga.atleta or riga.squadra} for riga in righe]
+    return [{'riga': riga, 'partecipante': riga.atleta or riga.squadra} for riga in righe]
+
+
+@login_required
+def elenco_ordine_gara(request):
+    """Read-only running order for every logged-in user: individuali and squadre by orario di gara."""
+    voci = _voci_ordine_gara()
     if request.user.is_superuser:
         con_musica = {
             campo: set(modello.objects.exclude(audio='').exclude(audio=None).values_list(f'{campo}_id', 'attrezzo_id'))
@@ -656,6 +661,14 @@ def elenco_ordine_gara(request):
             campo = 'atleta' if riga.atleta_id else 'squadra'
             voce['musica'] = (getattr(riga, f'{campo}_id'), riga.attrezzo_id) in con_musica[campo]
     return render(request, 'anagrafiche/elenco_ordine_gara.html', {'voci': voci})
+
+
+@login_required
+def pdf_ordine_gara(request):
+    """The running order of elenco_ordine_gara as a PDF to print."""
+    risposta = HttpResponse(ordine_gara_pdf.genera(_voci_ordine_gara()), content_type='application/pdf')
+    risposta['Content-Disposition'] = 'inline; filename="ordine-gara.pdf"'
+    return risposta
 
 
 @login_required
