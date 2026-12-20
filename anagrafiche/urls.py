@@ -32,6 +32,7 @@ urlpatterns = [
     path('ordine-gara/righe/<int:pk>/elimina/', views.elimina_ordine_gara, name='elimina_ordine_gara'),
     path('ordine-gara/elenco/', views.elenco_ordine_gara, name='elenco_ordine_gara'),
     path('ordine-gara/elenco/pdf/', views.pdf_ordine_gara, name='pdf_ordine_gara'),
+    path('ordine-gara/elenco/zip/', views.zip_ordine_gara, name='zip_ordine_gara'),
     path('ordine-gara/<str:tipo>/', views.modifica_ordine_gara, name='ordine_gara'),
     path('ordine-gara/<str:tipo>/orari/', views.orari_ordine_gara, name='orari_ordine_gara'),
     path('ordine-gara/<str:tipo>/orari/azzera/', views.azzera_orari_ordine_gara, name='azzera_orari_ordine_gara'),

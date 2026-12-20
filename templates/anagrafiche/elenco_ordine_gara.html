@@ -5,8 +5,15 @@
 {% block content %}
   <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
     <h1>Ordine Gara</h1>
-    {% if voci %}<a href="{% url 'pdf_ordine_gara' %}" class="btn" target="_blank" rel="noopener">Stampa PDF</a>{% endif %}
+    {% if voci %}
+      <div class="flex flex-wrap gap-2">
+        {% if con_musica %}<a href="{% url 'zip_ordine_gara' %}" class="btn">Scarica musiche (ZIP)</a>{% endif %}
+        <a href="{% url 'pdf_ordine_gara' %}" class="btn" target="_blank" rel="noopener">Stampa PDF</a>
+      </div>
+    {% endif %}
   </div>
+
+  {% for message in messages %}<p class="mb-4 text-danger" role="alert">{{ message }}</p>{% endfor %}
 
   {% if voci %}
     {% if user.is_superuser %}<p id="audio-stato" class="mb-2 min-h-5 text-danger" role="status"></p>{% endif %}

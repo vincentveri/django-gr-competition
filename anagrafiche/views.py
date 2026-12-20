@@ -1,3 +1,4 @@
+import itertools
 import json
 import logging
 
@@ -8,15 +9,17 @@ from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.db.models import Prefetch
-from django.http import Http404, HttpResponse, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 
+from dropbox.exceptions import AuthError
+
 from .dropbox_storage import DropboxNonAutorizzato, flusso_oauth, scambia_codice
-from . import ordine_gara, ordine_gara_pdf, premiazioni
+from . import ordine_gara, ordine_gara_pdf, ordine_gara_zip, premiazioni
 from .forms import AggiungiRigaForm, GeneraOrdineGaraForm, OrariGaraForm, PremiazioniForm
 from .forms import CodiceDropboxForm, AccountForm, RegistrazioneSocietaForm, AtletaForm, AtletaFormSet, AttrezzoForm, esercizio_formset_class, esercizio_squadra_formset_class, SocietaForm, SquadraForm
 from django.forms import modelformset_factory
@@ -652,15 +655,13 @@ def elenco_ordine_gara(request):
     """Read-only running order for every logged-in user: individuali and squadre by orario di gara."""
     voci = _voci_ordine_gara()
     if request.user.is_superuser:
-        con_musica = {
-            campo: set(modello.objects.exclude(audio='').exclude(audio=None).values_list(f'{campo}_id', 'attrezzo_id'))
-            for campo, modello in [('atleta', Esercizio), ('squadra', EsercizioSquadra)]
-        }
+        file_audio = ordine_gara_zip.musiche()
         for voce in voci:
-            riga = voce['riga']
-            campo = 'atleta' if riga.atleta_id else 'squadra'
-            voce['musica'] = (getattr(riga, f'{campo}_id'), riga.attrezzo_id) in con_musica[campo]
-    return render(request, 'anagrafiche/elenco_ordine_gara.html', {'voci': voci})
+            voce['musica'] = bool(ordine_gara_zip.musica_di(voce['riga'], file_audio))
+    return render(request, 'anagrafiche/elenco_ordine_gara.html', {
+        'voci': voci,
+        'con_musica': any(voce.get('musica') for voce in voci),
+    })
 
 
 @login_required
@@ -668,6 +669,23 @@ def pdf_ordine_gara(request):
     """The running order of elenco_ordine_gara as a PDF to print."""
     risposta = HttpResponse(ordine_gara_pdf.genera(_voci_ordine_gara()), content_type='application/pdf')
     risposta['Content-Disposition'] = 'inline; filename="ordine-gara.pdf"'
+    return risposta
+
+
+@login_required
+def zip_ordine_gara(request):
+    """Download the music of the whole running order as a ZIP (superusers only)."""
+    if not request.user.is_superuser:
+        raise PermissionDenied
+    flusso = ordine_gara_zip.genera(_voci_ordine_gara())
+    try:
+        # Read the first file before answering, so that a Dropbox problem can still be reported.
+        primo = next(flusso)
+    except (DropboxNonAutorizzato, AuthError):
+        messages.error(request, "Impossibile scaricare le musiche: autorizza di nuovo Dropbox.")
+        return redirect('elenco_ordine_gara')
+    risposta = StreamingHttpResponse(itertools.chain([primo], flusso), content_type='application/zip')
+    risposta['Content-Disposition'] = 'attachment; filename="musiche-ordine-gara.zip"'
     return risposta
 
 

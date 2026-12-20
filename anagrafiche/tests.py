@@ -5,10 +5,13 @@ from django.test import TestCase
 
 import shutil
 import tempfile
+import zipfile
 from datetime import datetime, timedelta
+from io import BytesIO
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -1094,6 +1097,39 @@ class ElencoOrdineGaraTests(TestCase):
             self.assertRedirects(self.client.get(url), "https://files.example/brano.mp3", fetch_redirect_response=False)
         self.assertEqual(self.client.get(reverse("audio_ordine_gara", args=[senza.pk])).status_code, 404)
 
+
+    def test_zip_music(self):
+        url = reverse("zip_ordine_gara")
+        corpo = Attrezzo.objects.create(nome="Corpo libero")
+        funi = Attrezzo.objects.create(nome="Funi", tipo=Attrezzo.TIPO_SQUADRA)
+        sofia = Atleta.objects.create(nome="Sofia", cognome="Longo")
+        muta = Atleta.objects.create(nome="Bea", cognome="Verdi")
+        squadra = Squadra.objects.create(nome="Le Stelle")
+        Esercizio.objects.create(atleta=sofia, attrezzo=corpo, audio="esercizi/audio/1/a.m4a")
+        EsercizioSquadra.objects.create(squadra=squadra, attrezzo=funi, audio="esercizi/squadre/1/b.mp3")
+        self.OrdineGara.objects.create(ordine=1, atleta=sofia, attrezzo=corpo, orario="10:00:00")
+        self.OrdineGara.objects.create(ordine=2, atleta=muta, attrezzo=corpo, orario="09:30:00")
+        self.OrdineGara.objects.create(ordine=3, squadra=squadra, attrezzo=funi, orario="09:00:00")
+
+        login_con_societa(self.client)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertNotContains(self.client.get(self.url), url)
+
+        self.client.force_login(get_user_model().objects.create_superuser("capo", "capo@example.com", "x"))
+        self.assertContains(self.client.get(self.url), f'href="{url}"')
+        storage = Esercizio.audio.field.storage
+        with patch.object(storage, "open", side_effect=lambda nome, modo: ContentFile(nome.encode())):
+            r = self.client.get(url)
+            archivio = zipfile.ZipFile(BytesIO(b"".join(r.streaming_content)))
+        self.assertIsNone(archivio.testzip())
+        self.assertEqual(archivio.namelist(), [
+            "001_FUNI_LE_STELLE.mp3", "003_CORPO_LIBERO_SOFIA_LONGO.m4a", "MANCANTI.txt",
+        ])
+        self.assertEqual(archivio.read("003_CORPO_LIBERO_SOFIA_LONGO.m4a"), b"esercizi/audio/1/a.m4a")
+        self.assertIn(b"002_CORPO_LIBERO_BEA_VERDI", archivio.read("MANCANTI.txt"))
+
+        with patch.object(storage, "open", side_effect=DropboxNonAutorizzato("no")):
+            self.assertContains(self.client.get(url, follow=True), "autorizza di nuovo Dropbox")
 
     def test_pdf(self):
         url = reverse("pdf_ordine_gara")
